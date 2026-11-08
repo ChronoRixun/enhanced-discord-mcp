@@ -1,6 +1,6 @@
-# Discord MCP Server (Extended)
+# Enhanced Discord MCP Server
 
-A fork of [v-3/discordmcp](https://github.com/v-3/discordmcp) with **56 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
+**56 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
 
 ## Highlights
 
