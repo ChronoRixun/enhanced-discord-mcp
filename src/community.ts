@@ -1,8 +1,11 @@
 import {
-  ChannelType, GuildOnboardingMode, GuildOnboardingPromptType,
-  type Guild, type GuildOnboarding, type GuildOnboardingEditOptions, type WelcomeScreen,
+  ChannelFlags, ChannelType, GuildOnboardingMode, GuildOnboardingPromptType,
+  type ForumChannel, type Guild, type GuildOnboarding, type GuildOnboardingEditOptions, type WelcomeScreen,
 } from 'discord.js';
 import { z } from 'zod';
+import { assertFull } from './access.js';
+import { planForumTags } from './thread-write.js';
+import { isForumChannelType } from './threads.js';
 import { findRole, json, reason, text, type Resolvers } from './shared.js';
 
 const promptTypes = { multiple_choice: GuildOnboardingPromptType.MultipleChoice, dropdown: GuildOnboardingPromptType.Dropdown } as const;
@@ -62,8 +65,10 @@ export const EditChannelSchema = z.object({
   category: z.string().min(1).nullable().optional(),
   slowmodeSeconds: z.number().int().min(0).max(21600).optional(),
   nsfw: z.boolean().optional(),
+  tags: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
+  requireTag: z.boolean().optional(),
   reason,
-}).refine(value => ['name', 'topic', 'category', 'slowmodeSeconds', 'nsfw'].some(key => value[key as keyof typeof value] !== undefined),
+}).refine(value => ['name', 'topic', 'category', 'slowmodeSeconds', 'nsfw', 'tags', 'requireTag'].some(key => value[key as keyof typeof value] !== undefined),
   'Provide at least one channel property to change');
 
 export function serializeOnboarding(onboarding: GuildOnboarding) {
@@ -202,7 +207,7 @@ export async function setWelcomeScreen(args: unknown, r: Resolvers) {
   return json(serializeWelcomeScreen(result));
 }
 
-/** Rename, retopic, move under a category (null for none), slowmode or NSFW on any guild channel. */
+/** Rename, retopic, move under a category (null for none), slowmode or NSFW on any guild channel; tags on a forum. */
 export async function editChannel(args: unknown, r: Resolvers) {
   const p = EditChannelSchema.parse(args);
   const channel = await r.findGuildChannel(p.channel, p.server);
@@ -215,6 +220,20 @@ export async function editChannel(args: unknown, r: Resolvers) {
   if (p.topic !== undefined) data.topic = p.topic;
   if (p.slowmodeSeconds !== undefined) data.rateLimitPerUser = p.slowmodeSeconds;
   if (p.nsfw !== undefined) data.nsfw = p.nsfw;
+  let tagChanges: { added: string[]; removed: string[] } | undefined;
+  if (p.tags !== undefined || p.requireTag !== undefined) {
+    if (!isForumChannelType(channel.type)) throw new Error(`tags and requireTag only apply to forums; #${channel.name} is not one`);
+    const forum = channel as ForumChannel;
+    if (p.tags !== undefined) {
+      const { availableTags, ...diff } = planForumTags(forum.availableTags, p.tags);
+      if (diff.removed.length) assertFull(`Deleting forum tags (${diff.removed.join(', ')})`);
+      data.availableTags = availableTags;
+      tagChanges = diff;
+    }
+    if (p.requireTag !== undefined) {
+      data.flags = p.requireTag ? forum.flags.bitfield | ChannelFlags.RequireTag : forum.flags.bitfield & ~ChannelFlags.RequireTag;
+    }
+  }
   let categoryName: string | null | undefined;
   if (p.category === null) { data.parent = null; categoryName = null; }
   else if (p.category !== undefined) {
@@ -233,6 +252,8 @@ export async function editChannel(args: unknown, r: Resolvers) {
     categoryName !== undefined ? (categoryName === null ? 'moved out of its category' : `moved under ${categoryName}`) : '',
     p.slowmodeSeconds !== undefined ? `slowmode ${p.slowmodeSeconds}s` : '',
     p.nsfw !== undefined ? `nsfw ${p.nsfw}` : '',
+    tagChanges ? `tags set (added: ${tagChanges.added.join(', ') || 'none'}; removed: ${tagChanges.removed.join(', ') || 'none'})` : '',
+    p.requireTag !== undefined ? `tag ${p.requireTag ? 'required' : 'optional'} on new posts` : '',
   ].filter(Boolean).join(', ');
   return text(`#${before} in ${guild.name}: ${changes}.`);
 }

@@ -20,6 +20,7 @@ import { timeoutMember, removeTimeout } from './moderation.js';
 import { getOnboarding, setOnboarding, getWelcomeScreen, setWelcomeScreen, editChannel } from './community.js';
 import { getRulesScreening, setRulesScreening } from './screening.js';
 import { createWebhook, listWebhooks, deleteWebhook } from './webhooks.js';
+import { createThread, editThread, threadWriteTools } from './thread-write.js';
 import { findMember } from './member-lookup.js';
 import { findRole, UNTRUSTED, type Resolvers } from './shared.js';
 import type { BotPool } from './bots.js';
@@ -192,7 +193,7 @@ const ListMembersSchema = z.object({
   limit: z.number().int().min(1).max(100).optional().describe('Max members to list'),
 });
 
-const resolvers: Resolvers = { findGuild, findChannel, findGuildChannel, findMember };
+const resolvers: Resolvers = { findGuild, findChannel, findChannelOrForum, findGuildChannel, findMember };
 
 // Create server instance. index.ts connects it to stdio; the tests connect it in memory.
 export const server = new Server(
@@ -212,6 +213,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
     tools: advertise([
       ...lifecycleTools,
+      ...threadWriteTools,
       {
         name: "send-message",
         description: "Send a message to a Discord channel, optionally as a reply",
@@ -713,13 +715,15 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "edit-channel",
-        description: "Rename a channel, set or clear (null) its topic, move it under a category (null for none), set slowmode or NSFW",
+        description: "Rename a channel, set or clear (null) its topic, move it under a category (null for none), set slowmode or NSFW. On a forum, also set the post tags it offers and whether posts must have one.",
         inputSchema: {
           type: "object",
           properties: {
             server: { type: "string" }, channel: { type: "string" }, name: { type: "string" },
             topic: { type: ["string", "null"] }, category: { type: ["string", "null"], description: "Category name or ID; null moves it out" },
             slowmodeSeconds: { type: "integer", minimum: 0, maximum: 21600 }, nsfw: { type: "boolean" }, reason: { type: "string" },
+            tags: { type: "array", maxItems: 20, items: { type: "string", maxLength: 20 }, description: "Forum only: the complete list of tag names to offer. Tags already there keep their posts; a tag left out is deleted and comes off every post that has it" },
+            requireTag: { type: "boolean", description: "Forum only: every new post must have a tag" },
           },
           required: ["channel"],
         },
@@ -1017,7 +1021,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { server: srv, channel: chId, seconds } = SetSlowmodeSchema.parse(args);
         const channel = await findChannel(chId, srv);
         if (channel instanceof ThreadChannel) {
-          throw new Error(`Threads do not support set-slowmode here; slowmode on #${channel.parent?.name ?? '?'} applies to its threads.`);
+          throw new Error(`set-slowmode is for channels; use edit-thread with slowmodeSeconds for a thread.`);
         }
         await channel.setRateLimitPerUser(seconds);
         return { content: [{ type: "text", text: seconds > 0 ? `#${channel.name} slowmode set to ${seconds}s.` : `#${channel.name} slowmode disabled.` }] };
@@ -1093,6 +1097,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }) || [];
         return { content: [{ type: "text", text: `Members of ${guild.name} (${guild.memberCount} total):\n${lines.join('\n')}` }] };
       }
+
+      case "create-thread": return await createThread(args, resolvers);
+      case "edit-thread": return await editThread(args, resolvers);
 
       case "edit-automod-rule": return await editAutomodRule(args, resolvers);
       case "edit-event": return await editEvent(args, resolvers);

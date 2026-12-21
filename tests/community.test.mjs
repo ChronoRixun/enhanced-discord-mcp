@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Collection, ChannelType } from 'discord.js';
+import { ChannelFlags, ChannelFlagsBitField, Collection, ChannelType } from 'discord.js';
+import { withAccess } from './helpers.mjs';
 import { getOnboarding, setOnboarding, getWelcomeScreen, setWelcomeScreen, editChannel } from '../build/community.js';
 
 function fixture() {
@@ -185,4 +186,47 @@ test('edit-channel moves under a category, renames and clears a topic', async ()
   assert.deepEqual(f.calls.edits[1], ['general', { name: 'chat', rateLimitPerUser: 5, parent: null }]);
   await assert.rejects(editChannel({ channel: 'general', category: 'Nope' }, f.r), /Category "Nope" not found/);
   await assert.rejects(editChannel({ channel: 'general' }, { findGuildChannel: async () => assert.fail('must validate first') }));
+});
+
+// --- forum tags ---
+
+function forumFixture() {
+  const edits = [];
+  const forum = {
+    id: 'f1', name: 'show23-bugs', type: ChannelType.GuildForum, guild: { name: 'Community' }, flags: new ChannelFlagsBitField(0),
+    availableTags: [
+      { id: 't1', name: 'Open', moderated: false, emoji: { id: null, name: '🐛' } },
+      { id: 't2', name: 'Fixed', moderated: true, emoji: null },
+    ],
+    edit: async data => { edits.push(data); },
+  };
+  return { edits, forum, r: { findGuildChannel: async () => forum } };
+}
+
+test('edit-channel keeps existing forum tag objects, IDs included, and adds new ones', async () => {
+  const f = forumFixture();
+  const result = await editChannel({ channel: 'show23-bugs', tags: ['fixed', 'OPEN', 'Needs info'] }, f.r);
+  assert.deepEqual(f.edits, [{ availableTags: [f.forum.availableTags[1], f.forum.availableTags[0], { name: 'Needs info' }] }]);
+  assert.match(result.content[0].text, /added: Needs info; removed: none/);
+});
+
+test('dropping a forum tag is reported, and needs full access', async () => {
+  const f = forumFixture();
+  await withAccess('write', () => assert.rejects(editChannel({ channel: 'x', tags: ['Open'] }, f.r), /Deleting forum tags \(Fixed\) needs DISCORD_MCP_ACCESS=full/));
+  assert.equal(f.edits.length, 0);
+  await withAccess('write', () => editChannel({ channel: 'x', tags: ['Open', 'Fixed', 'New'] }, f.r));
+  const result = await editChannel({ channel: 'x', tags: ['Open'] }, f.r);
+  assert.match(result.content[0].text, /removed: Fixed/);
+});
+
+test('requireTag flips only its own flag, and bad tag lists are refused', async () => {
+  const f = forumFixture();
+  f.forum.flags = new ChannelFlagsBitField(ChannelFlags.HideMediaDownloadOptions);
+  await editChannel({ channel: 'x', requireTag: true }, f.r);
+  f.forum.flags = new ChannelFlagsBitField(ChannelFlags.HideMediaDownloadOptions | ChannelFlags.RequireTag);
+  await editChannel({ channel: 'x', requireTag: false }, f.r);
+  assert.deepEqual(f.edits, [{ flags: ChannelFlags.HideMediaDownloadOptions | ChannelFlags.RequireTag }, { flags: ChannelFlags.HideMediaDownloadOptions }]);
+  await assert.rejects(editChannel({ channel: 'x', tags: ['Open', 'open'] }, f.r), /listed more than once/);
+  await assert.rejects(editChannel({ channel: 'x', tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }, f.r));
+  await assert.rejects(editChannel({ channel: 'general', tags: ['a'] }, fixture().r), /only apply to forums/);
 });

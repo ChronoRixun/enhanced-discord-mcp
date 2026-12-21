@@ -30,6 +30,8 @@
 | `get-message` | Fetch one message by Discord link, or by channel and message ID, with a reply preview |
 | `list-pins` | List every pinned message in a channel, newest first |
 | `list-threads` | Threads (forum posts and spun-off conversations) newest first: name, ID, parent, owner, created time, message count, archived/locked flags and forum tags; one channel's active + recently archived threads, or all active threads server-wide |
+| `create-thread` | Open a forum post with tags, or start a thread in a text or announcement channel (standalone or from a message) |
+| `edit-thread` | Rename, tag, archive or reopen, lock, pin or slow down a thread or forum post |
 | `send-embed` | Send a rich embed with title, description, color, fields, footer, images; optional text above it and reply target |
 | `edit-message` | Edit an existing message sent by the bot |
 | `edit-embed` | Update a selected bot embed while preserving omitted fields and other embeds |
@@ -45,7 +47,7 @@
 | `set-channel-permissions` | Allow, deny or clear named permissions for one role or member in a channel |
 | `remove-channel-overwrite` | Remove a role's or member's overwrite so it inherits again |
 | `set-channel-topic` | Set or update a channel's topic/description |
-| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW |
+| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW; on a forum, its post tags and whether posts need one |
 | `lock-channel` | Deny sending messages and adding reactions for `@everyone` in a channel |
 | `unlock-channel` | Clear the `@everyone` send/reaction overrides set by locking |
 | `set-slowmode` | Set slowmode delay on a channel (0 to disable) |
@@ -167,11 +169,27 @@ announcement and forum channels. An ambiguous name fails listing every
 candidate with its ID and parent channel; pass the ID or a link to pick one.
 `send-message`, `send-embed` and `add-reaction` work in threads the same way,
 and `edit-message`, `delete-message`, `pin-message` and `unpin-message` accept
-thread addresses too. Threads have no topic, overwrites, invites or slowmode of
+thread addresses too. Threads have no topic, overwrites or invites of
 their own (they inherit from the parent), so those tools refuse a thread with
 an explanation. `get-channel-info` on a forum returns its post guidelines as
 `topic` and its `availableTags`; on a thread it returns the parent, flags,
 message count and applied tag names instead of overwrites.
+
+`create-thread` opens a forum post (`name`, `message`, and up to five `tags` by name)
+or a thread in a text or announcement channel, on its own or from an existing message
+(`fromMessageId`). `edit-thread` changes only what it is given: `name`, tags (`tags`
+replaces them, `addTags`/`removeTags` adjust them), `archived`, `locked`, `pinned`
+(forum posts), `slowmodeSeconds` and `autoArchiveMinutes`. Closing a fixed bug report:
+
+```json
+{"thread":"Crash on load","addTags":["Fixed"],"removeTags":["Open"],"locked":true,"archived":true}
+```
+
+Discord refuses edits to an archived thread, so `edit-thread` opens one, makes the change
+and archives it again unless `archived` is `false`. Unknown tags fail with a list of the
+forum's own. To change which tags a forum offers, pass the complete list as `tags` to
+`edit-channel`: tags that already exist keep their ID, so posts keep them. A tag left out
+is deleted and comes off every post, which needs `full` access.
 
 ## One message, pins and channel settings
 

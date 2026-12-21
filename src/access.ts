@@ -43,6 +43,8 @@ export const toolClasses: Record<string, ToolClass> = {
   'set-slowmode': 'write',
   'lock-channel': 'write',
   'unlock-channel': 'write',
+  'create-thread': 'write',
+  'edit-thread': 'write',
   'create-webhook': 'write',
   'create-invite': 'write',
   'create-role': 'write',
@@ -75,7 +77,7 @@ export const toolClasses: Record<string, ToolClass> = {
 /** Repeating these with the same arguments leaves the server as the first call did. */
 const idempotent = new Set([
   'edit-message', 'edit-embed', 'pin-message', 'unpin-message', 'add-reaction',
-  'edit-channel', 'set-channel-topic', 'set-slowmode', 'lock-channel', 'unlock-channel',
+  'edit-thread', 'edit-channel', 'set-channel-topic', 'set-slowmode', 'lock-channel', 'unlock-channel',
   'assign-role', 'remove-role', 'edit-role', 'set-channel-permissions', 'remove-channel-overwrite',
   'edit-automod-rule', 'edit-event', 'set-onboarding', 'set-welcome-screen', 'set-rules-screening',
   'ban-member', 'unban-user', 'remove-timeout',
@@ -118,6 +120,11 @@ export function assertAllowed(name: string, access: Access = currentAccess()): v
   const kind = classOf(name);
   if (allowed[access].includes(kind)) return;
   throw new Error(`"${name}" is a ${kind} tool and this server runs with DISCORD_MCP_ACCESS=${access}. Only the person running the server can change that.`);
+}
+
+/** For the one destructive corner of an otherwise ordinary write tool. */
+export function assertFull(what: string, access: Access = currentAccess()): void {
+  if (access !== 'full') throw new Error(`${what} needs DISCORD_MCP_ACCESS=full.`);
 }
 
 const elevated: PermissionsString[] = [
