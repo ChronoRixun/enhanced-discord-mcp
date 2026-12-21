@@ -1,11 +1,11 @@
 # Enhanced Discord MCP Server
 
-**56 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
+**64 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
 
 ## Highlights
 
 - **Rich message reading:** inspect embeds, attachment metadata, reactions, message links, reply references, and available thread metadata alongside message text. Page with `before`/`after`, filter by author, or drop system rows.
-- **Threads and forums:** address forum posts and other threads by name, ID or Discord link in `read-messages`, `get-message`, `list-pins`, `get-channel-info` and `send-message`; `list-threads` enumerates a channel's active and archived threads with tags, owner and flags.
+- **Threads and forums:** open, tag, close, lock and pin forum posts; address forum posts and other threads by name, ID or Discord link in `read-messages`, `get-message`, `list-pins`, `get-channel-info` and `send-message`; `list-threads` enumerates a channel's active and archived threads with tags, owner and flags.
 - **Single-message and pin lookups:** fetch one message by its Discord link, or list every pinned message in a channel.
 - **Channel inspection:** topic, category, slowmode, pins and the effective `@everyone` permissions, so a read-only info channel can be verified rather than assumed.
 - **Partial embed editing:** change one property while preserving omitted fields and other embeds; explicitly clear properties with `null`.
@@ -14,11 +14,13 @@
 - **AutoMod, events and timeouts:** native AutoMod rules (keywords, presets, spam, mention spam), scheduled events with interested counts, and Discord timeouts.
 - **Channel types:** text, voice, forum (with tags) and announcement channels, and `edit-channel` to rename, retopic or move any of them.
 - **Community onboarding:** read and configure the native onboarding prompts (roles and channels per option, default channels, mode) and the welcome screen on a Community server.
-- **Community management:** categories, pins, invites, member listing, kick and ban.
+- **Community management:** categories, pins, invites, member listing, kick and ban, with member details, bans, the audit log and bulk delete to support a decision.
 - **Webhooks:** create a channel webhook with a URL ready for GitHub or Slack (optionally written to a local file instead of the chat), list them without exposing URLs, and delete them.
 - **Several bots, one server process:** give each community a bot of its own (its own name, avatar and revocable token) with `DISCORD_TOKENS`; every tool finds the server across all of them, and `list-servers` shows which bot serves which server.
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
-- **Tested behavior:** 117 offline regression tests cover every module: reads, paging and filters, thread and forum resolution, lookups, channel inspection, sending, embed editing, roles, channel permissions, webhooks, AutoMod, events and timeouts.
+- **What is new, in one call:** `get-activity` reports new messages and threads across the server since a message, a time or a saved cursor.
+- **Access levels:** `DISCORD_MCP_ACCESS` limits a session to reading, to ordinary writes, or not at all, and every tool carries MCP annotations.
+- **Tested behavior:** 157 offline regression tests cover every module, including the server itself through an MCP client.
 
 ## Tools
 
@@ -59,7 +61,7 @@
 | `delete-webhook` | Delete a webhook by ID or name |
 | **Server** | |
 | `list-servers` | Every server the configured bots are in, with the bot (and application ID) that serves each one |
-| `get-server-info` | Member count, boosts, creation date, channels, roles, verification level and enabled features |
+| `get-server-info` | Member count, boosts, creation date, channels, categories, active threads, roles, verification level and enabled features |
 | `create-invite` | Create a shareable invite link with optional expiry and use limit |
 | `list-members` | List server members with their roles |
 | **Community** | |
@@ -382,11 +384,9 @@ does an author name that matches two people.
 
 ## Testing
 
-Run `npm test` to compile and run all 117 offline regression tests (reading, paging
-and filters, thread and forum resolution, single-message and pin lookups, channel
-info, sending, embed editing, roles, channel permissions, webhooks, AutoMod,
-events, timeouts, onboarding, welcome screen and
-channel edits). No bot token or Discord connection is needed. Tests use Node's built-in test runner.
+Run `npm test` to compile and run all 157 offline regression tests. No bot token or
+Discord connection is needed. Tests use Node's built-in test runner, and GitHub Actions
+runs them on the current Node LTS for pushes to `main` and for pull requests.
 
 ```bash
 npm ci
@@ -408,8 +408,8 @@ npm test
 
 1. Clone this repository:
 ```bash
-git clone https://github.com/ChronoRixun/discordmcp.git
-cd discordmcp
+git clone https://github.com/ChronoRixun/enhanced-discord-mcp.git
+cd enhanced-discord-mcp
 ```
 
 2. Install dependencies:
@@ -440,7 +440,7 @@ mcp_optional_startup_grace_ms = 0
 startup_timeout_sec = 60
 enabled = true
 command = "node"
-args = ['D:\discordmcp\build\index.js']
+args = ['C:\path\to\enhanced-discord-mcp\build\index.js']
 
 [mcp_servers.discord.env]
 DISCORD_TOKEN = "your_bot_token_here"
@@ -458,7 +458,7 @@ optional MCP servers, so slow servers can delay startup. See the
 
 If tools are missing after restarting, check the configured script path first:
 it must point to this rebuilt checkout, not an older clone. The current build
-advertises **44 tools**, including `edit-event` and `edit-automod-rule`. This build
+advertises **64 tools** at the default access level. This build
 has been loaded successfully in Codex and verified with a live read-only Discord
 call; that does not imply every mutation has been live-tested.
 
@@ -484,7 +484,7 @@ Add to your MCP settings (the token goes in the config file, not in chat):
   "mcpServers": {
     "discord": {
       "command": "node",
-      "args": ["path/to/discordmcp/build/index.js"],
+      "args": ["path/to/enhanced-discord-mcp/build/index.js"],
       "env": {
         "DISCORD_TOKEN": "your_bot_token_here"
       }
@@ -504,7 +504,7 @@ Add to your Claude Desktop config file:
   "mcpServers": {
     "discord": {
       "command": "node",
-      "args": ["path/to/discordmcp/build/index.js"],
+      "args": ["path/to/enhanced-discord-mcp/build/index.js"],
       "env": {
         "DISCORD_TOKEN": "your_bot_token_here"
       }
@@ -564,6 +564,7 @@ Use `read` for sessions that only monitor the server, above all if they can also
 - 52 tools: several bots in one server process (`DISCORD_TOKENS` / `DISCORD_TOKEN_<name>`) with `list-servers`; posting to announcement channels.
 - 55 tools: webhooks (create with GitHub/Slack URLs and an optional URL file, list, delete); 91 offline tests.
 - 56 tools: forum and thread support — threads resolve by name, ID or link in the message tools, `list-threads` enumerates a channel's active and archived threads, forums report guidelines and tags in `get-channel-info`; 112 offline tests.
+- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 157 offline tests.
 - Robustness: the string `"null"` accepted as a clear, member lookup through REST search, bounded member fetches.
 
 ## Credits
@@ -580,6 +581,6 @@ configuration, hierarchy/permission checks, and restart recovery before deployme
 Installing this MCP does not enable Community or change server discoverability;
 the onboarding and welcome-screen tools only work once Community is on.
 
-The latest two update tools are covered offline; their Discord mutations have not
-been live-tested. Restart the configured MCP process to load rebuilt tools. Existing
+The thread, forum tag and bulk-delete tools are covered offline; their Discord mutations
+have not been live-tested. Restart the configured MCP process to load rebuilt tools. Existing
 client sessions may retain older tool schemas until reconnection.

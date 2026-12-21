@@ -1006,13 +1006,19 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case "get-server-info": {
         const { server: srv } = GetServerInfoSchema.parse(args);
         const guild = await findGuild(srv);
+        // The cache also holds categories and threads, so its size alone is not a channel count.
+        const cached = Array.from(guild.channels.cache.values());
+        const categories = cached.filter(c => c.type === ChannelType.GuildCategory).length;
+        const threads = cached.filter(c => c.isThread());
         const info = [
           `**${guild.name}**`,
           `ID: ${guild.id}`,
           `Owner: <@${guild.ownerId}>`,
           `Members: ${guild.memberCount}`,
           `Boosts: ${guild.premiumSubscriptionCount || 0} (Level ${guild.premiumTier})`,
-          `Channels: ${guild.channels.cache.size}`,
+          `Channels: ${cached.length - categories - threads.length}`,
+          `Categories: ${categories}`,
+          `Active threads: ${threads.filter(c => c.isThread() && !c.archived).length}`,
           `Roles: ${guild.roles.cache.size}`,
           `Created: ${guild.createdAt.toISOString().split('T')[0]}`,
           `Verification level: ${guild.verificationLevel}`,
