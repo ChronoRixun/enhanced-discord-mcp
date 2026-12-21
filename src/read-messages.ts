@@ -43,7 +43,7 @@ export function parseMessageUrl(url: string) {
   return { serverId: match[1], channelId: match[2], messageId: match[3] };
 }
 
-function matchesAuthor(message: Message, author: string | undefined): boolean {
+export function matchesAuthor(message: Message, author: string | undefined): boolean {
   if (!author) return true;
   const wanted = author.toLowerCase();
   const candidates = [message.author.id, message.author.tag, message.author.username, message.member?.displayName];

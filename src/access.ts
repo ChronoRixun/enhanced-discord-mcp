@@ -29,6 +29,10 @@ export const toolClasses: Record<string, ToolClass> = {
   'get-rules-screening': 'read',
   'list-automod-rules': 'read',
   'list-events': 'read',
+  'get-member': 'read',
+  'list-bans': 'read',
+  'get-audit-log': 'read',
+  'list-reaction-users': 'read',
 
   'send-message': 'write',
   'send-embed': 'write',
@@ -55,6 +59,7 @@ export const toolClasses: Record<string, ToolClass> = {
   'create-event': 'write',
 
   'delete-message': 'destructive',
+  'bulk-delete-messages': 'destructive',
   'delete-channel': 'destructive',
   'delete-webhook': 'destructive',
   'delete-role': 'destructive',

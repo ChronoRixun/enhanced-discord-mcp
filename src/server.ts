@@ -22,6 +22,7 @@ import { getRulesScreening, setRulesScreening } from './screening.js';
 import { createWebhook, listWebhooks, deleteWebhook } from './webhooks.js';
 import { createThread, editThread, threadWriteTools } from './thread-write.js';
 import { activityTools, getActivity } from './activity.js';
+import { bulkDeleteMessages, getAuditLog, getMember, listBans, listReactionUsers, moderationContextTools } from './moderation-context.js';
 import { findMember } from './member-lookup.js';
 import { findRole, UNTRUSTED, type Resolvers } from './shared.js';
 import type { BotPool } from './bots.js';
@@ -216,6 +217,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       ...lifecycleTools,
       ...threadWriteTools,
       ...activityTools,
+      ...moderationContextTools,
       {
         name: "send-message",
         description: "Send a message to a Discord channel, optionally as a reply",
@@ -1100,6 +1102,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return { content: [{ type: "text", text: `Members of ${guild.name} (${guild.memberCount} total):\n${lines.join('\n')}` }] };
       }
 
+      case "get-member": return await getMember(args, resolvers);
+      case "list-bans": return await listBans(args, resolvers);
+      case "get-audit-log": return await getAuditLog(args, resolvers);
+      case "bulk-delete-messages": return await bulkDeleteMessages(args, resolvers);
+      case "list-reaction-users": return await listReactionUsers(args, resolvers);
       case "get-activity": return await getActivity(args, resolvers);
       case "create-thread": return await createThread(args, resolvers);
       case "edit-thread": return await editThread(args, resolvers);

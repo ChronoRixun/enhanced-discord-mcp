@@ -80,6 +80,11 @@
 | `kick-member` | Kick a member from the server |
 | `ban-member` | Ban a member with optional message deletion |
 | `unban-user` | Unban a user by ID |
+| `get-member` | One member's roles, join date, account age, timeout end and pending flag |
+| `list-bans` | Banned users and the reasons given |
+| `get-audit-log` | Who changed what, filtered by action or user |
+| `bulk-delete-messages` | Delete 2 to 100 recent messages by ID, or one author's within the last N |
+| `list-reaction-users` | Who reacted to a message with a given emoji |
 | `timeout-member` | Time a member out for up to 28 days |
 | `remove-timeout` | End a timeout early |
 | **AutoMod** | |
@@ -364,6 +369,14 @@ and [scheduled event modification](https://docs.discord.com/developers/resources
 member can read but not post, react or speak. It refuses members the bot cannot
 moderate instead of failing later.
 
+Before acting on someone, `get-member` shows their roles, join date, account creation date
+and any timeout still running, and `get-audit-log` shows who did what (`action` takes
+discord.js names such as `MemberBanAdd` or `MessageDelete`; `user` is whoever performed it).
+`bulk-delete-messages` cannot be undone. It takes either `messageIds` or an `author` with
+`withinLast`, the number of newest messages to search. Discord only allows it for messages
+under 14 days old, so older IDs stop the whole request before anything is deleted, and so
+does an author name that matches two people.
+
 `create-channel` accepts `type` `text` (default), `voice`, `forum` (with optional
 `tags`) or `announcement`; announcement channels require a Community server.
 
@@ -385,8 +398,8 @@ npm test
 - Node.js 18 or higher (use a currently supported LTS release)
 - A Discord bot token
 - The bot must be invited to your server with these permissions:
-  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events
-  - **Text:** Send Messages, Manage Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Use External Emojis
+  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events, Manage Webhooks, View Audit Log (for get-audit-log)
+  - **Text:** Send Messages, Send Messages in Threads, Create Public Threads, Manage Threads, Manage Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Use External Emojis
 - **Privileged Gateway Intents** enabled in the Developer Portal:
   - Message Content Intent
   - Server Members Intent (required for list-members, kick, ban, role assignment)
