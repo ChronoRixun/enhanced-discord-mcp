@@ -18,7 +18,7 @@
 - **Webhooks:** create a channel webhook with a URL ready for GitHub or Slack (optionally written to a local file instead of the chat), list them without exposing URLs, and delete them.
 - **Several bots, one server process:** give each community a bot of its own (its own name, avatar and revocable token) with `DISCORD_TOKENS`; every tool finds the server across all of them, and `list-servers` shows which bot serves which server.
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
-- **Tested behavior:** 112 offline regression tests cover every module: reads, paging and filters, thread and forum resolution, lookups, channel inspection, sending, embed editing, roles, channel permissions, webhooks, AutoMod, events and timeouts.
+- **Tested behavior:** 117 offline regression tests cover every module: reads, paging and filters, thread and forum resolution, lookups, channel inspection, sending, embed editing, roles, channel permissions, webhooks, AutoMod, events and timeouts.
 
 ## Tools
 
@@ -229,8 +229,12 @@ grant `roles` and/or `channels` by name. `defaultChannels`, `enabled` and `mode`
 (`default` or `advanced`) are independent. Discord enforces its own rules on the
 result, for example enough default channels visible to everyone before onboarding
 can be enabled; those errors come back verbatim. `get-onboarding` returns the
-current setup with names instead of IDs, so it can be read, adjusted and sent
-back. `set-welcome-screen` takes a description (max 140) and up to five featured
+current setup with role and channel names, so it can be read, adjusted and sent
+back. Prompts and options carry an `id`: send it back to edit that prompt or option
+in place, which is required when renaming one. Without an `id`, an existing prompt
+or option with the same title is reused, and anything else is created as new. A
+prompt or option left out of the list is removed, and an `id` that does not exist
+is refused. `set-welcome-screen` takes a description (max 140) and up to five featured
 channels with a short description (max 50) and optional emoji.
 
 `edit-channel` changes a channel's name, topic (`null` clears), category (`null`
@@ -318,7 +322,7 @@ moderate instead of failing later.
 
 ## Testing
 
-Run `npm test` to compile and run all 112 offline regression tests (reading, paging
+Run `npm test` to compile and run all 117 offline regression tests (reading, paging
 and filters, thread and forum resolution, single-message and pin lookups, channel
 info, sending, embed editing, roles, channel permissions, webhooks, AutoMod,
 events, timeouts, onboarding, welcome screen and

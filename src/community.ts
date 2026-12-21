@@ -9,7 +9,10 @@ const promptTypes = { multiple_choice: GuildOnboardingPromptType.MultipleChoice,
 const modes = { default: GuildOnboardingMode.OnboardingDefault, advanced: GuildOnboardingMode.OnboardingAdvanced } as const;
 const nameOf = (table: Record<string, number>, value: number) => Object.entries(table).find(([, v]) => v === value)?.[0] ?? String(value);
 
+const snowflake = z.string().regex(/^\d{17,20}$/, 'Expected a Discord ID');
+
 const OptionSchema = z.object({
+  id: snowflake.optional(),
   title: z.string().min(1).max(50),
   description: z.string().min(1).max(100).optional(),
   emoji: z.string().min(1).max(64).optional(),
@@ -18,6 +21,7 @@ const OptionSchema = z.object({
 }).refine(option => option.roles.length + option.channels.length > 0, 'Each option needs at least one role or channel');
 
 const PromptSchema = z.object({
+  id: snowflake.optional(),
   title: z.string().min(1).max(100),
   type: z.enum(['multiple_choice', 'dropdown']).default('multiple_choice'),
   singleSelect: z.boolean().default(false),
@@ -78,7 +82,8 @@ export function serializeOnboarding(onboarding: GuildOnboarding) {
         id: option.id,
         title: option.title,
         description: option.description ?? null,
-        emoji: option.emoji?.name ?? null,
+        // A custom emoji keeps its ID so the value can be passed back to set-onboarding.
+        emoji: option.emoji?.id ? `<${option.emoji.animated ? 'a' : ''}:${option.emoji.name}:${option.emoji.id}>` : option.emoji?.name ?? null,
         roles: option.roles.map(role => role.name),
         channels: option.channels.map(channel => channel.name),
       })),
@@ -105,21 +110,56 @@ export async function getOnboarding(args: unknown, r: Resolvers) {
 }
 
 /**
+ * Pairs each requested item with the existing one it stands for: by ID when given, otherwise by title
+ * (case-insensitive), each existing item at most once. Unmatched items are new and get undefined.
+ */
+function matchExisting<T extends { id: string; title: string }>(
+  wanted: { id?: string; title: string }[], existing: T[], kind: string,
+): (T | undefined)[] {
+  const claimed = new Set<string>();
+  for (const item of wanted) {
+    if (item.id === undefined) continue;
+    if (!existing.some(e => e.id === item.id)) {
+      throw new Error(`${kind} "${item.title}": no existing ${kind.toLowerCase()} has ID ${item.id}. Omit id to create a new one, or check get-onboarding.`);
+    }
+    if (claimed.has(item.id)) throw new Error(`${kind} ID ${item.id} is used more than once`);
+    claimed.add(item.id);
+  }
+  const key = (title: string) => title.trim().toLowerCase();
+  return wanted.map(item => {
+    const match = item.id !== undefined
+      ? existing.find(e => e.id === item.id)
+      : existing.find(e => !claimed.has(e.id) && key(e.title) === key(item.title));
+    if (match) claimed.add(match.id);
+    return match;
+  });
+}
+
+/**
  * Replaces the prompt list when `prompts` is given (Discord has no per-prompt patch);
  * omitted properties keep their current value. Names resolve to roles and channels.
+ * Existing prompt and option IDs are always sent: discord.js generates a fresh ID for a prompt
+ * without one, which would make it a new prompt and detach members' earlier answers.
  */
 export async function setOnboarding(args: unknown, r: Resolvers) {
   const p = SetOnboardingSchema.parse(args);
   const guild = await r.findGuild(p.server);
   const data: GuildOnboardingEditOptions = {};
   if (p.prompts) {
-    data.prompts = await Promise.all(p.prompts.map(async prompt => ({
+    const current = Array.from((await guild.fetchOnboarding()).prompts.values());
+    const matched = matchExisting(p.prompts, current, 'Prompt').map((existing, i) => ({
+      existing,
+      options: matchExisting(p.prompts![i].options, Array.from(existing?.options.values() ?? []), 'Option'),
+    }));
+    data.prompts = await Promise.all(p.prompts.map(async (prompt, i) => ({
+      ...(matched[i].existing && { id: matched[i].existing.id }),
       title: prompt.title,
       type: promptTypes[prompt.type],
       singleSelect: prompt.singleSelect,
       required: prompt.required,
       inOnboarding: prompt.inOnboarding,
-      options: await Promise.all(prompt.options.map(async option => ({
+      options: await Promise.all(prompt.options.map(async (option, j) => ({
+        ...(matched[i].options[j] && { id: matched[i].options[j].id }),
         title: option.title,
         ...(option.description && { description: option.description }),
         ...(option.emoji && { emoji: option.emoji }),

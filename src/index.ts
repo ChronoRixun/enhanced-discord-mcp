@@ -671,18 +671,20 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "set-onboarding",
-        description: "Configure Community onboarding. prompts replaces the whole prompt list (each option grants roles and/or channels by name); defaultChannels, enabled and mode are optional. Requires the COMMUNITY feature.",
+        description: "Configure Community onboarding. prompts replaces the whole prompt list (each option grants roles and/or channels by name), so include every prompt and option to keep. Existing ones keep their IDs, and members' answers, when id is given or the title is unchanged; to rename one, pass its id from get-onboarding. defaultChannels, enabled and mode are optional. Requires the COMMUNITY feature.",
         inputSchema: {
           type: "object",
           properties: {
             server: { type: "string" },
             prompts: { type: "array", maxItems: 15, items: { type: "object", properties: {
+              id: { type: "string", description: "Existing prompt ID from get-onboarding; omitted, an existing prompt with the same title is reused" },
               title: { type: "string", maxLength: 100 },
               type: { type: "string", enum: ["multiple_choice", "dropdown"], default: "multiple_choice" },
               singleSelect: { type: "boolean", default: false },
               required: { type: "boolean", default: false },
               inOnboarding: { type: "boolean", default: true, description: "Ask during onboarding, not only on the Channels & Roles page" },
               options: { type: "array", minItems: 1, maxItems: 50, items: { type: "object", properties: {
+                id: { type: "string", description: "Existing option ID; omitted, matched by title within the prompt" },
                 title: { type: "string", maxLength: 50 }, description: { type: "string", maxLength: 100 }, emoji: { type: "string" },
                 roles: { type: "array", items: { type: "string" } }, channels: { type: "array", items: { type: "string" } },
               }, required: ["title"] } },
