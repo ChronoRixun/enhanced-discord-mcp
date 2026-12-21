@@ -14,6 +14,7 @@ export type Access = 'read' | 'write' | 'full';
 export const toolClasses: Record<string, ToolClass> = {
   'read-messages': 'read',
   'get-message': 'read',
+  'get-activity': 'read',
   'list-pins': 'read',
   'list-threads': 'read',
   'list-channels': 'read',

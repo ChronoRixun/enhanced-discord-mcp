@@ -21,6 +21,7 @@ import { getOnboarding, setOnboarding, getWelcomeScreen, setWelcomeScreen, editC
 import { getRulesScreening, setRulesScreening } from './screening.js';
 import { createWebhook, listWebhooks, deleteWebhook } from './webhooks.js';
 import { createThread, editThread, threadWriteTools } from './thread-write.js';
+import { activityTools, getActivity } from './activity.js';
 import { findMember } from './member-lookup.js';
 import { findRole, UNTRUSTED, type Resolvers } from './shared.js';
 import type { BotPool } from './bots.js';
@@ -214,6 +215,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: advertise([
       ...lifecycleTools,
       ...threadWriteTools,
+      ...activityTools,
       {
         name: "send-message",
         description: "Send a message to a Discord channel, optionally as a reply",
@@ -1098,6 +1100,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return { content: [{ type: "text", text: `Members of ${guild.name} (${guild.memberCount} total):\n${lines.join('\n')}` }] };
       }
 
+      case "get-activity": return await getActivity(args, resolvers);
       case "create-thread": return await createThread(args, resolvers);
       case "edit-thread": return await editThread(args, resolvers);
 

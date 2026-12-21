@@ -16,7 +16,7 @@ test('every advertised tool is unique, has a dispatch case and is classified', a
     if (ts.isCaseClause(node) && ts.isStringLiteral(node.expression)) handled.push(node.expression.text);
     ts.forEachChild(node, visit);
   })(file);
-  assert.equal(advertised.length, 58);
+  assert.equal(advertised.length, 59);
   assert.equal(new Set(advertised).size, advertised.length);
   assert.deepEqual([...advertised].sort(), [...handled].sort());
   assert.deepEqual([...advertised].sort(), Object.keys(toolClasses).sort());

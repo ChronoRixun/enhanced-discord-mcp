@@ -27,6 +27,7 @@
 | **Messaging** | |
 | `send-message` | Send a plain text message to a channel, optionally as a reply |
 | `read-messages` | Read recent messages with IDs, embeds, attachments, reactions, and reply references (up to 100); page with `before`/`after`, filter by `author`, `excludeSystem` |
+| `get-activity` | What is new across the server since a message ID, time or saved cursor: messages from every text and announcement channel and active thread, plus new threads |
 | `get-message` | Fetch one message by Discord link, or by channel and message ID, with a reply preview |
 | `list-pins` | List every pinned message in a channel, newest first |
 | `list-threads` | Threads (forum posts and spun-off conversations) newest first: name, ID, parent, owner, created time, message count, archived/locked flags and forum tags; one channel's active + recently archived threads, or all active threads server-wide |
@@ -151,6 +152,30 @@ Empty text does not imply an empty message: check `embeds` and `attachments`.
 Discord permissions and Message Content Intent still determine what data is
 available. Missing previews do not imply deleted messages. Downloading
 attachment contents is not part of this tool.
+
+## Checking what is new
+
+`get-activity` answers "what happened since I last looked" in one call. Pass `since` (a
+message ID or an ISO time with an offset) and keep the returned `nextCursor` for the next
+call. Messages come back oldest first in the same shape as `read-messages`, together with
+`newThreads`. Bots and webhooks are left out unless `includeBots` is true, and `channels`
+narrows the check (a forum or channel includes its threads).
+
+Only channels whose newest message is later than the cursor are read, so a check after a
+quiet period makes no message requests. When there is more than `limit` (default 50, at most
+200), `truncated` is true and `moreIn` names the channels with more; call again with
+`nextCursor` until it is false. The cursor never passes a message that was not returned.
+Channels with news that the bot may not read are listed in `unreadable`.
+
+For a scheduled check, set `DISCORD_MCP_STATE_DIR` to a folder and pass `cursor: "some-name"`
+instead of `since`. The server then remembers the position itself; the first use of a name
+starts from that moment, and passing `since` as well moves it. Use a separate name for each
+job and each `channels` filter. The position moves when the result is produced, so if a
+result is lost, pass an earlier `since` to read it again.
+
+Not covered: edits, deletions, reactions, text chat in voice channels, and threads that were
+archived while the server was not running. Messages from the last two seconds wait for the
+next call.
 
 ## Threads and forum channels
 
