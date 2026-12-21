@@ -231,3 +231,45 @@ test('page metadata advances through a fully filtered page while the default sta
   assert.deepEqual(empty.data.page, { fetched: 0, returned: 0, nextBefore: null, nextAfter: null, mayHaveMore: false });
   assert.ok(Array.isArray((await read([older])).data));
 });
+
+// --- author context ---
+
+function withMembers(messages, { cached = [], fetchable = [], fail = false } = {}) {
+  const requests = [];
+  const member = (id, roles, joinedAt = new Date('2026-12-02T00:00:00Z')) => ({ id, joinedAt, roles: { cache: new Collection(roles.map(r => [r.id, r])) } });
+  const channel = fixture(messages).channel;
+  channel.guild.ownerId = '1';
+  channel.guild.members = {
+    cache: new Collection(cached.map(([id, roles]) => [id, member(id, roles)])),
+    fetch: async options => {
+      requests.push(options.user);
+      if (fail) throw new Error('GuildMembersTimeout');
+      return new Collection(fetchable.filter(([id]) => options.user.includes(id)).map(([id, roles]) => [id, member(id, roles)]));
+    },
+  };
+  return { channel, requests };
+}
+const by = (id, authorId, extra = {}) => message({ id, author: { tag: `u${authorId}`, id: authorId, bot: false }, ...extra });
+const EVERYONE = { id: '123', name: '@everyone', position: 0 };
+const MOD = { id: 'm', name: 'Moderator', position: 5 }, GAME = { id: 'g', name: 'Show 23', position: 2 };
+
+test('messages say who the author is, with one member request per page for uncached authors', async () => {
+  const messages = [by('5', '1'), by('4', '2'), by('3', '2'), by('2', '3'), by('1', '4', { webhookId: '4', author: { tag: 'Owner', id: '4', bot: true } })];
+  const { channel, requests } = withMembers(messages, { cached: [['1', [EVERYONE]]], fetchable: [['2', [EVERYONE, GAME, MOD]]] });
+  const data = JSON.parse((await readMessages({ channel: 'welcome' }, async () => channel)).content[0].text);
+  assert.deepEqual(requests, [['2', '3']]);
+  assert.deepEqual(data.map(m => [m.authorId, m.authorIsOwner, m.authorIsWebhook, m.authorRoles, m.authorJoinedAt]), [
+    ['1', true, false, [], '2026-12-02T00:00:00.000Z'],
+    ['2', false, false, ['Moderator', 'Show 23'], '2026-12-02T00:00:00.000Z'],
+    ['2', false, false, ['Moderator', 'Show 23'], '2026-12-02T00:00:00.000Z'],
+    ['3', false, false, null, null], // left the server
+    ['4', false, true, null, null], // a webhook calling itself "Owner"
+  ]);
+});
+
+test('a failed member lookup still returns the messages', async () => {
+  const { channel } = withMembers([by('1', '2')], { fail: true });
+  const [only] = JSON.parse((await readMessages({ channel: 'welcome' }, async () => channel)).content[0].text);
+  assert.equal(only.content, 'Hello');
+  assert.equal(only.authorRoles, null);
+});

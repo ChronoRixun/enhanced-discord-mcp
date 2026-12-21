@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Collection, ChannelType } from 'discord.js';
+import { ChannelFlags, ChannelFlagsBitField, Collection, ChannelType } from 'discord.js';
+import { withAccess } from './helpers.mjs';
 import { getOnboarding, setOnboarding, getWelcomeScreen, setWelcomeScreen, editChannel } from '../build/community.js';
 
 function fixture() {
@@ -88,6 +89,82 @@ test('onboarding validation fails before any lookup', async () => {
   await assert.rejects(setOnboarding({ prompts: [{ title: 'x', options: [{ title: 'a', roles: ['Nope'] }] }] }, fixture().r), /Role "Nope" not found/);
 });
 
+const P1 = '100000000000000001', P2 = '100000000000000002';
+const O1 = '200000000000000001', O2 = '200000000000000002', O3 = '200000000000000003';
+
+function withExistingPrompts(f) {
+  const option = (id, title, emoji = null) => [id, { id, title, description: null, emoji, roles: new Collection(), channels: new Collection([['c1', { name: 'general' }]]) }];
+  const prompt = (id, title, options) => [id, { id, title, type: 0, singleSelect: false, required: false, inOnboarding: true, options: new Collection(options) }];
+  f.guild.fetchOnboarding = async () => ({
+    enabled: true, mode: 0, defaultChannels: new Collection(),
+    prompts: new Collection([
+      prompt(P1, 'Which games?', [option(O1, 'Show 23', { id: '300000000000000001', name: 'bat', animated: false }), option(O2, 'Show 24')]),
+      prompt(P2, 'Language', [option(O3, 'Show 23')]),
+    ]),
+  });
+  return f;
+}
+const idsSent = f => f.calls.onboarding.at(-1).prompts.map(p => [p.id, p.options.map(o => o.id)]);
+
+test('set-onboarding passes given prompt and option IDs through, including on a rename', async () => {
+  const f = withExistingPrompts(fixture());
+  await setOnboarding({ prompts: [
+    { id: P2, title: 'Idioma', options: [{ id: O3, title: 'Español', channels: ['general'] }] },
+    { id: P1, title: 'Which games?', options: [{ id: O2, title: 'Show 24', channels: ['general'] }, { id: O1, title: 'Show 23', channels: ['general'] }] },
+  ] }, f.r);
+  assert.deepEqual(idsSent(f), [[P2, [O3]], [P1, [O2, O1]]]);
+});
+
+test('adding a role to one option, sent back without IDs, keeps every ID', async () => {
+  const f = withExistingPrompts(fixture());
+  await setOnboarding({ prompts: [
+    { title: 'which games? ', options: [{ title: 'Show 23', roles: ['MP'], channels: ['general'] }, { title: 'show 24', channels: ['general'] }] },
+    { title: 'Language', options: [{ title: 'Show 23', channels: ['general'] }] },
+  ] }, f.r);
+  assert.deepEqual(idsSent(f), [[P1, [O1, O2]], [P2, [O3]]]);
+  assert.deepEqual(f.calls.onboarding[0].prompts[0].options[0].roles, ['r1']);
+});
+
+test('new prompts and options carry no ID, and an ID is never used twice', async () => {
+  const f = withExistingPrompts(fixture());
+  await setOnboarding({ prompts: [
+    { title: 'Which games?', options: [
+      { title: 'Show 23', channels: ['general'] }, { title: 'Show 23', channels: ['general'] }, { title: 'Show 26', channels: ['general'] },
+    ] },
+    { title: 'Brand new', options: [{ title: 'Show 23', channels: ['general'] }] },
+  ] }, f.r);
+  const [first, second] = f.calls.onboarding[0].prompts;
+  assert.deepEqual(first.options.map(o => o.id), [O1, undefined, undefined]);
+  for (const item of [first.options[1], first.options[2], second, second.options[0]]) assert.ok(!('id' in item));
+  // An explicit ID wins over an earlier title match for the same option.
+  await setOnboarding({ prompts: [{ id: P1, title: 'Which games?', options: [
+    { title: 'Show 23', channels: ['general'] }, { id: O1, title: 'Show 23 (PS4)', channels: ['general'] },
+  ] }] }, f.r);
+  assert.deepEqual(idsSent(f), [[P1, [undefined, O1]]]);
+});
+
+test('unknown, misplaced or repeated onboarding IDs are refused before anything is sent', async () => {
+  const f = withExistingPrompts(fixture());
+  const option = { title: 'a', channels: ['general'] };
+  for (const [prompts, error] of [
+    [[{ id: '999999999999999999', title: 'x', options: [option] }], /no existing prompt has ID 999999999999999999/],
+    [[{ id: P1, title: 'x', options: [{ ...option, id: O3 }] }], /no existing option has ID/],
+    [[{ title: 'New', options: [{ ...option, id: O1 }] }], /no existing option has ID/],
+    [[{ id: P1, title: 'x', options: [option] }, { id: P1, title: 'y', options: [option] }], /used more than once/],
+    [[{ id: 'p1', title: 'x', options: [option] }], /Expected a Discord ID/],
+  ]) await assert.rejects(setOnboarding({ prompts }, f.r), error);
+  assert.equal(f.calls.onboarding.length, 0);
+});
+
+test('existing onboarding is only fetched when prompts change, and custom emoji keep their ID', async () => {
+  const f = withExistingPrompts(fixture());
+  const data = JSON.parse((await getOnboarding({}, f.r)).content[0].text);
+  assert.equal(data.prompts[0].options[0].emoji, '<:bat:300000000000000001>');
+  f.guild.fetchOnboarding = async () => assert.fail('not needed');
+  await setOnboarding({ enabled: false }, f.r);
+  assert.deepEqual(f.calls.onboarding, [{ enabled: false }]);
+});
+
 test('welcome screen round-trips and resolves channel names', async () => {
   const f = fixture();
   const data = JSON.parse((await getWelcomeScreen({}, f.r)).content[0].text);
@@ -109,4 +186,47 @@ test('edit-channel moves under a category, renames and clears a topic', async ()
   assert.deepEqual(f.calls.edits[1], ['general', { name: 'chat', rateLimitPerUser: 5, parent: null }]);
   await assert.rejects(editChannel({ channel: 'general', category: 'Nope' }, f.r), /Category "Nope" not found/);
   await assert.rejects(editChannel({ channel: 'general' }, { findGuildChannel: async () => assert.fail('must validate first') }));
+});
+
+// --- forum tags ---
+
+function forumFixture() {
+  const edits = [];
+  const forum = {
+    id: 'f1', name: 'show23-bugs', type: ChannelType.GuildForum, guild: { name: 'Community' }, flags: new ChannelFlagsBitField(0),
+    availableTags: [
+      { id: 't1', name: 'Open', moderated: false, emoji: { id: null, name: '🐛' } },
+      { id: 't2', name: 'Fixed', moderated: true, emoji: null },
+    ],
+    edit: async data => { edits.push(data); },
+  };
+  return { edits, forum, r: { findGuildChannel: async () => forum } };
+}
+
+test('edit-channel keeps existing forum tag objects, IDs included, and adds new ones', async () => {
+  const f = forumFixture();
+  const result = await editChannel({ channel: 'show23-bugs', tags: ['fixed', 'OPEN', 'Needs info'] }, f.r);
+  assert.deepEqual(f.edits, [{ availableTags: [f.forum.availableTags[1], f.forum.availableTags[0], { name: 'Needs info' }] }]);
+  assert.match(result.content[0].text, /added: Needs info; removed: none/);
+});
+
+test('dropping a forum tag is reported, and needs full access', async () => {
+  const f = forumFixture();
+  await withAccess('write', () => assert.rejects(editChannel({ channel: 'x', tags: ['Open'] }, f.r), /Deleting forum tags \(Fixed\) needs DISCORD_MCP_ACCESS=full/));
+  assert.equal(f.edits.length, 0);
+  await withAccess('write', () => editChannel({ channel: 'x', tags: ['Open', 'Fixed', 'New'] }, f.r));
+  const result = await editChannel({ channel: 'x', tags: ['Open'] }, f.r);
+  assert.match(result.content[0].text, /removed: Fixed/);
+});
+
+test('requireTag flips only its own flag, and bad tag lists are refused', async () => {
+  const f = forumFixture();
+  f.forum.flags = new ChannelFlagsBitField(ChannelFlags.HideMediaDownloadOptions);
+  await editChannel({ channel: 'x', requireTag: true }, f.r);
+  f.forum.flags = new ChannelFlagsBitField(ChannelFlags.HideMediaDownloadOptions | ChannelFlags.RequireTag);
+  await editChannel({ channel: 'x', requireTag: false }, f.r);
+  assert.deepEqual(f.edits, [{ flags: ChannelFlags.HideMediaDownloadOptions | ChannelFlags.RequireTag }, { flags: ChannelFlags.HideMediaDownloadOptions }]);
+  await assert.rejects(editChannel({ channel: 'x', tags: ['Open', 'open'] }, f.r), /listed more than once/);
+  await assert.rejects(editChannel({ channel: 'x', tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }, f.r));
+  await assert.rejects(editChannel({ channel: 'general', tags: ['a'] }, fixture().r), /only apply to forums/);
 });

@@ -1,4 +1,4 @@
-import { MessageType, type Message } from 'discord.js';
+import { MessageType, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { PostableChannel } from './shared.js';
 import { z } from 'zod';
 
@@ -43,7 +43,7 @@ export function parseMessageUrl(url: string) {
   return { serverId: match[1], channelId: match[2], messageId: match[3] };
 }
 
-function matchesAuthor(message: Message, author: string | undefined): boolean {
+export function matchesAuthor(message: Message, author: string | undefined): boolean {
   if (!author) return true;
   const wanted = author.toLowerCase();
   const candidates = [message.author.id, message.author.tag, message.author.username, message.member?.displayName];
@@ -68,9 +68,40 @@ function json(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
 }
 
+export type AuthorMembers = ReadonlyMap<string, GuildMember>;
+
+/**
+ * The server members behind a batch of messages. History comes without member data, so whoever is not
+ * cached (the gateway keeps cached members current) is fetched in one request. Webhooks are not members;
+ * people who have left, or a failed lookup, are simply missing and their fields come back null.
+ */
+export async function fetchAuthors(guild: Guild, messages: Iterable<Message>): Promise<AuthorMembers> {
+  const members = new Map<string, GuildMember>();
+  const missing = new Set<string>();
+  for (const message of messages) {
+    if (message.webhookId) continue;
+    const cached = guild.members?.cache?.get(message.author.id);
+    if (cached) members.set(cached.id, cached);
+    else missing.add(message.author.id);
+  }
+  if (missing.size && guild.members) {
+    const ids = Array.from(missing);
+    try {
+      for (let i = 0; i < ids.length; i += 100) { // Discord takes at most 100 user IDs per request.
+        const fetched = await guild.members.fetch({ user: ids.slice(i, i + 100), time: 10_000 });
+        for (const member of fetched.values()) members.set(member.id, member);
+      }
+    } catch {
+      // Author details are extra: the messages are still worth returning without them.
+    }
+  }
+  return members;
+}
+
 /** Explicit projection: never serialize the Discord client or download attachments. */
-export function serializeMessage(message: Message, channel: PostableChannel) {
+export function serializeMessage(message: Message, channel: PostableChannel, authors?: AuthorMembers) {
   const reference = message.reference;
+  const member = authors?.get(message.author.id);
   return {
     id: message.id,
     url: message.url,
@@ -81,6 +112,14 @@ export function serializeMessage(message: Message, channel: PostableChannel) {
     author: message.author.tag,
     authorId: message.author.id,
     authorBot: message.author.bot,
+    // Who is speaking, from Discord rather than from the display name or the text. Null: not a member (left) or unknown.
+    authorIsOwner: message.author.id === channel.guild.ownerId,
+    authorIsWebhook: Boolean(message.webhookId),
+    authorRoles: member
+      ? Array.from(member.roles.cache.values()).filter(role => role.id !== channel.guild.id)
+        .sort((a, b) => b.position - a.position).map(role => role.name)
+      : null,
+    authorJoinedAt: member?.joinedAt?.toISOString() ?? null,
     content: message.content,
     timestamp: message.createdAt.toISOString(),
     editedTimestamp: message.editedAt?.toISOString() ?? null,
@@ -124,6 +163,15 @@ export function serializeMessage(message: Message, channel: PostableChannel) {
   };
 }
 
+/** A message with its reply preview, when the message it answers is in the same fetched batch. */
+export function serializeInBatch(message: Message, channel: PostableChannel, batch: ReadonlyMap<string, Message>, authors: AuthorMembers) {
+  const reference = message.reference;
+  const repliedTo = reference?.channelId === channel.id && reference.messageId
+    ? batch.get(reference.messageId)
+    : undefined;
+  return { ...serializeMessage(message, channel, authors), replyPreview: preview(repliedTo) };
+}
+
 /**
  * One history request, with reply previews limited to messages in that batch.
  * `author` and `excludeSystem` filter after the fetch, so a page can come back
@@ -137,15 +185,10 @@ export async function readMessages(args: unknown, findChannel: ChannelResolver) 
   });
   // Discord returns an `after` page oldest first; keep every page newest first.
   const ordered = Array.from(messages.values()).sort(newestFirst);
+  const authors = await fetchAuthors(channel.guild, ordered);
   const formatted = ordered
     .filter(message => matchesAuthor(message, author) && (!excludeSystem || isUserMessage(message)))
-    .map(message => {
-      const reference = message.reference;
-      const repliedTo = reference?.channelId === channel.id && reference.messageId
-        ? messages.get(reference.messageId)
-        : undefined;
-      return { ...serializeMessage(message, channel), replyPreview: preview(repliedTo) };
-    });
+    .map(message => serializeInBatch(message, channel, messages, authors));
   return json(includePageInfo ? { messages: formatted, page: {
     fetched: ordered.length, returned: formatted.length,
     nextBefore: ordered.at(-1)?.id ?? null, nextAfter: ordered[0]?.id ?? null,
@@ -170,7 +213,8 @@ export async function getMessage(args: unknown, findChannel: ChannelResolver) {
       repliedTo = undefined; // Deleted or unreadable reply target: report the reference only.
     }
   }
-  return json({ ...serializeMessage(message, channel), replyPreview: preview(repliedTo) });
+  const authors = await fetchAuthors(channel.guild, [message]);
+  return json({ ...serializeMessage(message, channel, authors), replyPreview: preview(repliedTo) });
 }
 
 /** Every pinned message in the channel, newest first. */
@@ -179,5 +223,6 @@ export async function listPins(args: unknown, findChannel: ChannelResolver) {
   const channel = await findChannel(identifier, server);
   const pinned = await channel.messages.fetchPinned(false);
   const ordered = Array.from(pinned.values()).sort(newestFirst);
-  return json(ordered.map(message => serializeMessage(message, channel)));
+  const authors = await fetchAuthors(channel.guild, ordered);
+  return json(ordered.map(message => serializeMessage(message, channel, authors)));
 }

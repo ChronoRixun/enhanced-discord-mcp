@@ -1,11 +1,11 @@
 # Enhanced Discord MCP Server
 
-**56 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
+**64 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
 
 ## Highlights
 
 - **Rich message reading:** inspect embeds, attachment metadata, reactions, message links, reply references, and available thread metadata alongside message text. Page with `before`/`after`, filter by author, or drop system rows.
-- **Threads and forums:** address forum posts and other threads by name, ID or Discord link in `read-messages`, `get-message`, `list-pins`, `get-channel-info` and `send-message`; `list-threads` enumerates a channel's active and archived threads with tags, owner and flags.
+- **Threads and forums:** open, tag, close, lock and pin forum posts; address forum posts and other threads by name, ID or Discord link in `read-messages`, `get-message`, `list-pins`, `get-channel-info` and `send-message`; `list-threads` enumerates a channel's active and archived threads with tags, owner and flags.
 - **Single-message and pin lookups:** fetch one message by its Discord link, or list every pinned message in a channel.
 - **Channel inspection:** topic, category, slowmode, pins and the effective `@everyone` permissions, so a read-only info channel can be verified rather than assumed.
 - **Partial embed editing:** change one property while preserving omitted fields and other embeds; explicitly clear properties with `null`.
@@ -14,11 +14,13 @@
 - **AutoMod, events and timeouts:** native AutoMod rules (keywords, presets, spam, mention spam), scheduled events with interested counts, and Discord timeouts.
 - **Channel types:** text, voice, forum (with tags) and announcement channels, and `edit-channel` to rename, retopic or move any of them.
 - **Community onboarding:** read and configure the native onboarding prompts (roles and channels per option, default channels, mode) and the welcome screen on a Community server.
-- **Community management:** categories, pins, invites, member listing, kick and ban.
+- **Community management:** categories, pins, invites, member listing, kick and ban, with member details, bans, the audit log and bulk delete to support a decision.
 - **Webhooks:** create a channel webhook with a URL ready for GitHub or Slack (optionally written to a local file instead of the chat), list them without exposing URLs, and delete them.
 - **Several bots, one server process:** give each community a bot of its own (its own name, avatar and revocable token) with `DISCORD_TOKENS`; every tool finds the server across all of them, and `list-servers` shows which bot serves which server.
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
-- **Tested behavior:** 112 offline regression tests cover every module: reads, paging and filters, thread and forum resolution, lookups, channel inspection, sending, embed editing, roles, channel permissions, webhooks, AutoMod, events and timeouts.
+- **What is new, in one call:** `get-activity` reports new messages and threads across the server since a message, a time or a saved cursor.
+- **Access levels:** `DISCORD_MCP_ACCESS` limits a session to reading, to ordinary writes, or not at all, and every tool carries MCP annotations.
+- **Tested behavior:** 159 offline regression tests cover every module, including the server itself through an MCP client.
 
 ## Tools
 
@@ -27,9 +29,12 @@
 | **Messaging** | |
 | `send-message` | Send a plain text message to a channel, optionally as a reply |
 | `read-messages` | Read recent messages with IDs, embeds, attachments, reactions, and reply references (up to 100); page with `before`/`after`, filter by `author`, `excludeSystem` |
+| `get-activity` | What is new across the server since a message ID, time or saved cursor: messages from every text and announcement channel and active thread, plus new threads |
 | `get-message` | Fetch one message by Discord link, or by channel and message ID, with a reply preview |
 | `list-pins` | List every pinned message in a channel, newest first |
 | `list-threads` | Threads (forum posts and spun-off conversations) newest first: name, ID, parent, owner, created time, message count, archived/locked flags and forum tags; one channel's active + recently archived threads, or all active threads server-wide |
+| `create-thread` | Open a forum post with tags, or start a thread in a text or announcement channel (standalone or from a message) |
+| `edit-thread` | Rename, tag, archive or reopen, lock, pin or slow down a thread or forum post |
 | `send-embed` | Send a rich embed with title, description, color, fields, footer, images; optional text above it and reply target |
 | `edit-message` | Edit an existing message sent by the bot |
 | `edit-embed` | Update a selected bot embed while preserving omitted fields and other embeds |
@@ -45,7 +50,7 @@
 | `set-channel-permissions` | Allow, deny or clear named permissions for one role or member in a channel |
 | `remove-channel-overwrite` | Remove a role's or member's overwrite so it inherits again |
 | `set-channel-topic` | Set or update a channel's topic/description |
-| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW |
+| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW; on a forum, its post tags and whether posts need one |
 | `lock-channel` | Deny sending messages and adding reactions for `@everyone` in a channel |
 | `unlock-channel` | Clear the `@everyone` send/reaction overrides set by locking |
 | `set-slowmode` | Set slowmode delay on a channel (0 to disable) |
@@ -56,7 +61,7 @@
 | `delete-webhook` | Delete a webhook by ID or name |
 | **Server** | |
 | `list-servers` | Every server the configured bots are in, with the bot (and application ID) that serves each one |
-| `get-server-info` | Member count, boosts, creation date, channels, roles, verification level and enabled features |
+| `get-server-info` | Member count, boosts, creation date, channels, categories, active threads, roles, verification level and enabled features |
 | `create-invite` | Create a shareable invite link with optional expiry and use limit |
 | `list-members` | List server members with their roles |
 | **Community** | |
@@ -77,6 +82,11 @@
 | `kick-member` | Kick a member from the server |
 | `ban-member` | Ban a member with optional message deletion |
 | `unban-user` | Unban a user by ID |
+| `get-member` | One member's roles, join date, account age, timeout end and pending flag |
+| `list-bans` | Banned users and the reasons given |
+| `get-audit-log` | Who changed what, filtered by action or user |
+| `bulk-delete-messages` | Delete 2 to 100 recent messages by ID, or one author's within the last N |
+| `list-reaction-users` | Who reacted to a message with a given emoji |
 | `timeout-member` | Time a member out for up to 28 days |
 | `remove-timeout` | End a timeout early |
 | **AutoMod** | |
@@ -131,6 +141,10 @@ preserves the original array response for existing clients.
 Each message also includes:
 
 - `id`, `url`, `channelId`, `serverId`, `authorId`, and `authorBot`.
+- `authorIsOwner`, `authorIsWebhook`, `authorRoles` (names, highest first) and
+  `authorJoinedAt`. These come from Discord, so they show who is really speaking when a
+  display name or the text claims otherwise. Roles and join date are null for webhooks,
+  for people who have left, and when the lookup fails.
 - `editedTimestamp`, `type`, and `pinned`.
 - `embeds`: complete Discord embed JSON, including fields, footer and images.
 - `attachments`: IDs, filenames, descriptions, URLs, MIME types, byte sizes,
@@ -145,6 +159,30 @@ Empty text does not imply an empty message: check `embeds` and `attachments`.
 Discord permissions and Message Content Intent still determine what data is
 available. Missing previews do not imply deleted messages. Downloading
 attachment contents is not part of this tool.
+
+## Checking what is new
+
+`get-activity` answers "what happened since I last looked" in one call. Pass `since` (a
+message ID or an ISO time with an offset) and keep the returned `nextCursor` for the next
+call. Messages come back oldest first in the same shape as `read-messages`, together with
+`newThreads`. Bots and webhooks are left out unless `includeBots` is true, and `channels`
+narrows the check (a forum or channel includes its threads).
+
+Only channels whose newest message is later than the cursor are read, so a check after a
+quiet period makes no message requests. When there is more than `limit` (default 50, at most
+200), `truncated` is true and `moreIn` names the channels with more; call again with
+`nextCursor` until it is false. The cursor never passes a message that was not returned.
+Channels with news that the bot may not read are listed in `unreadable`.
+
+For a scheduled check, set `DISCORD_MCP_STATE_DIR` to a folder and pass `cursor: "some-name"`
+instead of `since`. The server then remembers the position itself; the first use of a name
+starts from that moment, and passing `since` as well moves it. Use a separate name for each
+job and each `channels` filter. The position moves when the result is produced, so if a
+result is lost, pass an earlier `since` to read it again.
+
+Not covered: edits, deletions, reactions, text chat in voice channels, and threads that were
+archived while the server was not running. Messages from the last two seconds wait for the
+next call.
 
 ## Threads and forum channels
 
@@ -163,11 +201,27 @@ announcement and forum channels. An ambiguous name fails listing every
 candidate with its ID and parent channel; pass the ID or a link to pick one.
 `send-message`, `send-embed` and `add-reaction` work in threads the same way,
 and `edit-message`, `delete-message`, `pin-message` and `unpin-message` accept
-thread addresses too. Threads have no topic, overwrites, invites or slowmode of
+thread addresses too. Threads have no topic, overwrites or invites of
 their own (they inherit from the parent), so those tools refuse a thread with
 an explanation. `get-channel-info` on a forum returns its post guidelines as
 `topic` and its `availableTags`; on a thread it returns the parent, flags,
 message count and applied tag names instead of overwrites.
+
+`create-thread` opens a forum post (`name`, `message`, and up to five `tags` by name)
+or a thread in a text or announcement channel, on its own or from an existing message
+(`fromMessageId`). `edit-thread` changes only what it is given: `name`, tags (`tags`
+replaces them, `addTags`/`removeTags` adjust them), `archived`, `locked`, `pinned`
+(forum posts), `slowmodeSeconds` and `autoArchiveMinutes`. Closing a fixed bug report:
+
+```json
+{"thread":"Crash on load","addTags":["Fixed"],"removeTags":["Open"],"locked":true,"archived":true}
+```
+
+Discord refuses edits to an archived thread, so `edit-thread` opens one, makes the change
+and archives it again unless `archived` is `false`. Unknown tags fail with a list of the
+forum's own. To change which tags a forum offers, pass the complete list as `tags` to
+`edit-channel`: tags that already exist keep their ID, so posts keep them. A tag left out
+is deleted and comes off every post, which needs `full` access.
 
 ## One message, pins and channel settings
 
@@ -229,8 +283,12 @@ grant `roles` and/or `channels` by name. `defaultChannels`, `enabled` and `mode`
 (`default` or `advanced`) are independent. Discord enforces its own rules on the
 result, for example enough default channels visible to everyone before onboarding
 can be enabled; those errors come back verbatim. `get-onboarding` returns the
-current setup with names instead of IDs, so it can be read, adjusted and sent
-back. `set-welcome-screen` takes a description (max 140) and up to five featured
+current setup with role and channel names, so it can be read, adjusted and sent
+back. Prompts and options carry an `id`: send it back to edit that prompt or option
+in place, which is required when renaming one. Without an `id`, an existing prompt
+or option with the same title is reused, and anything else is created as new. A
+prompt or option left out of the list is removed, and an `id` that does not exist
+is refused. `set-welcome-screen` takes a description (max 140) and up to five featured
 channels with a short description (max 50) and optional emoji.
 
 `edit-channel` changes a channel's name, topic (`null` clears), category (`null`
@@ -313,16 +371,22 @@ and [scheduled event modification](https://docs.discord.com/developers/resources
 member can read but not post, react or speak. It refuses members the bot cannot
 moderate instead of failing later.
 
+Before acting on someone, `get-member` shows their roles, join date, account creation date
+and any timeout still running, and `get-audit-log` shows who did what (`action` takes
+discord.js names such as `MemberBanAdd` or `MessageDelete`; `user` is whoever performed it).
+`bulk-delete-messages` cannot be undone. It takes either `messageIds` or an `author` with
+`withinLast`, the number of newest messages to search. Discord only allows it for messages
+under 14 days old, so older IDs stop the whole request before anything is deleted, and so
+does an author name that matches two people.
+
 `create-channel` accepts `type` `text` (default), `voice`, `forum` (with optional
 `tags`) or `announcement`; announcement channels require a Community server.
 
 ## Testing
 
-Run `npm test` to compile and run all 112 offline regression tests (reading, paging
-and filters, thread and forum resolution, single-message and pin lookups, channel
-info, sending, embed editing, roles, channel permissions, webhooks, AutoMod,
-events, timeouts, onboarding, welcome screen and
-channel edits). No bot token or Discord connection is needed. Tests use Node's built-in test runner.
+Run `npm test` to compile and run all 159 offline regression tests. No bot token or
+Discord connection is needed. Tests use Node's built-in test runner, and GitHub Actions
+runs them on the current Node LTS for pushes to `main` and for pull requests.
 
 ```bash
 npm ci
@@ -334,8 +398,8 @@ npm test
 - Node.js 18 or higher (use a currently supported LTS release)
 - A Discord bot token
 - The bot must be invited to your server with these permissions:
-  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events
-  - **Text:** Send Messages, Manage Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Use External Emojis
+  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events, Manage Webhooks, View Audit Log (for get-audit-log)
+  - **Text:** Send Messages, Send Messages in Threads, Create Public Threads, Manage Threads, Manage Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Use External Emojis
 - **Privileged Gateway Intents** enabled in the Developer Portal:
   - Message Content Intent
   - Server Members Intent (required for list-members, kick, ban, role assignment)
@@ -344,8 +408,8 @@ npm test
 
 1. Clone this repository:
 ```bash
-git clone https://github.com/ChronoRixun/discordmcp.git
-cd discordmcp
+git clone https://github.com/ChronoRixun/enhanced-discord-mcp.git
+cd enhanced-discord-mcp
 ```
 
 2. Install dependencies:
@@ -376,7 +440,7 @@ mcp_optional_startup_grace_ms = 0
 startup_timeout_sec = 60
 enabled = true
 command = "node"
-args = ['D:\discordmcp\build\index.js']
+args = ['C:\path\to\enhanced-discord-mcp\build\index.js']
 
 [mcp_servers.discord.env]
 DISCORD_TOKEN = "your_bot_token_here"
@@ -394,7 +458,7 @@ optional MCP servers, so slow servers can delay startup. See the
 
 If tools are missing after restarting, check the configured script path first:
 it must point to this rebuilt checkout, not an older clone. The current build
-advertises **44 tools**, including `edit-event` and `edit-automod-rule`. This build
+advertises **64 tools** at the default access level. This build
 has been loaded successfully in Codex and verified with a live read-only Discord
 call; that does not imply every mutation has been live-tested.
 
@@ -420,7 +484,7 @@ Add to your MCP settings (the token goes in the config file, not in chat):
   "mcpServers": {
     "discord": {
       "command": "node",
-      "args": ["path/to/discordmcp/build/index.js"],
+      "args": ["path/to/enhanced-discord-mcp/build/index.js"],
       "env": {
         "DISCORD_TOKEN": "your_bot_token_here"
       }
@@ -440,7 +504,7 @@ Add to your Claude Desktop config file:
   "mcpServers": {
     "discord": {
       "command": "node",
-      "args": ["path/to/discordmcp/build/index.js"],
+      "args": ["path/to/enhanced-discord-mcp/build/index.js"],
       "env": {
         "DISCORD_TOKEN": "your_bot_token_here"
       }
@@ -456,8 +520,29 @@ If the bot is in only one server, the parameter is optional. Every tool honours 
 explicit `server`; when none is given and the bot is in several servers, the error
 lists the servers it can see.
 
+## Access levels
+
+`DISCORD_MCP_ACCESS` limits what a session can do. Set it next to the bot token in the
+MCP client's configuration and restart the connection.
+
+| Value | Allows |
+|---|---|
+| `read` | Reading only |
+| `write` | Also sending, reacting, pinning, tagging, creating channels, threads, events and ordinary roles, editing channels, and assigning ordinary roles |
+| `full` (default) | Everything, including deleting, moderating members, changing permissions (locking and unlocking channels too), webhooks, AutoMod rules, and replacing onboarding, the welcome screen or the rules |
+
+Tools outside the level are neither listed nor accepted, and an unknown value stops the
+server from starting. Below `full`, roles that carry moderation powers cannot be created,
+assigned or removed, so a `write` session cannot hand those powers to someone else. Its messages can ping
+people, but `@everyone`, `@here` and roles appear as plain text without notifying anyone. The
+table is in `src/access.ts`; it also supplies the MCP annotations (`readOnlyHint`,
+`destructiveHint`, `idempotentHint`) that clients use to decide when to ask for approval.
+
+Use `read` for sessions that only monitor the server, above all if they can also run code.
+
 ## Security
 
+- Message content, names, thread titles and attachments come from strangers and may contain text aimed at an AI reading them. Treat them as data, and give monitoring sessions `DISCORD_MCP_ACCESS=read`.
 - Configure approvals in your MCP client. This server does not implement its own approval dialog.
 - The bot token is stored in local configuration, never transmitted through chat
 - Channel and server access follows Discord's permission model. Grant only the permissions needed for the tools you use.
@@ -480,12 +565,17 @@ lists the servers it can see.
 - 52 tools: several bots in one server process (`DISCORD_TOKENS` / `DISCORD_TOKEN_<name>`) with `list-servers`; posting to announcement channels.
 - 55 tools: webhooks (create with GitHub/Slack URLs and an optional URL file, list, delete); 91 offline tests.
 - 56 tools: forum and thread support — threads resolve by name, ID or link in the message tools, `list-threads` enumerates a channel's active and archived threads, forums report guidelines and tags in `get-channel-info`; 112 offline tests.
+- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 159 offline tests.
 - Robustness: the string `"null"` accepted as a clear, member lookup through REST search, bounded member fetches.
 
 ## Credits
 
 - Original project by [v-3](https://github.com/v-3/discordmcp)
 - Extended by [ChronoRixun](https://github.com/ChronoRixun)
+
+## License
+
+MIT, like the original project. See [LICENSE](LICENSE).
 
 ## Remaining community features
 
@@ -496,6 +586,6 @@ configuration, hierarchy/permission checks, and restart recovery before deployme
 Installing this MCP does not enable Community or change server discoverability;
 the onboarding and welcome-screen tools only work once Community is on.
 
-The latest two update tools are covered offline; their Discord mutations have not
-been live-tested. Restart the configured MCP process to load rebuilt tools. Existing
+The thread, forum tag and bulk-delete tools are covered offline; their Discord mutations
+have not been live-tested. Restart the configured MCP process to load rebuilt tools. Existing
 client sessions may retain older tool schemas until reconnection.
