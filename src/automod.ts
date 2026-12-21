@@ -19,6 +19,23 @@ const presetTypes = {
 const nameOf = (table: Record<string, number>, value: number) =>
   Object.entries(table).find(([, v]) => v === value)?.[0] ?? String(value);
 
+/**
+ * Discord lists a "Block Mention Spam" rule under this same ID on servers that never set one up. It can be
+ * read, but it is not stored on the server, so editing or deleting it answers 404 (discord.js issue 9287).
+ * Creating a mention_spam rule replaces it.
+ */
+export const DEFAULT_MENTION_RULE_ID = '1030554520465440818';
+
+/** Runs an edit or delete on a rule that was just listed, and explains the 404 a listed default gives. */
+export async function changeStoredRule<T>(rule: Pick<AutoModerationRule, 'id' | 'name'>, change: () => Promise<T>): Promise<T> {
+  try {
+    return await change();
+  } catch (error) {
+    if (rule.id !== DEFAULT_MENTION_RULE_ID || (error as { status?: unknown })?.status !== 404) throw error;
+    throw new Error(`"${rule.name}" is a default that Discord lists but does not store on this server, so it cannot be edited or deleted and nothing was changed. To replace it, use create-automod-rule with trigger "mention_spam", mentionLimit and any exemptRoles; the default then disappears from the list.`);
+  }
+}
+
 export const CreateAutomodRuleSchema = z.object({
   server: z.string().optional(),
   name: z.string().min(1).max(100),
@@ -53,6 +70,7 @@ export function serializeRule(rule: AutoModerationRule, guild: Guild) {
   return {
     id: rule.id,
     name: rule.name,
+    ...(rule.id === DEFAULT_MENTION_RULE_ID && { discordDefault: true }), // listed by Discord, not stored: see above
     enabled: rule.enabled,
     trigger: nameOf(triggerTypes, rule.triggerType),
     keywords: meta.keywordFilter,
@@ -119,6 +137,6 @@ export async function deleteAutomodRule(args: unknown, r: Resolvers) {
   const rule = selectUnique(rules.values(), identifier, "rule");
   if (!rule) throw new Error(`AutoMod rule "${identifier}" not found in ${guild.name}. Rules: ${rules.map(x => `"${x.name}"`).join(', ') || 'none'}`);
   const name = rule.name;
-  await rule.delete(why);
+  await changeStoredRule(rule, () => rule.delete(why));
   return text(`AutoMod rule "${name}" deleted from ${guild.name}.`);
 }

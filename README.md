@@ -20,7 +20,7 @@
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
 - **What is new, in one call:** `get-activity` reports new messages and threads across the server since a message, a time or a saved cursor.
 - **Access levels:** `DISCORD_MCP_ACCESS` limits a session to reading, to ordinary writes, or not at all, and every tool carries MCP annotations.
-- **Tested behavior:** 159 offline regression tests cover every module, including the server itself through an MCP client.
+- **Tested behavior:** 160 offline regression tests cover every module, including the server itself through an MCP client.
 
 ## Tools
 
@@ -358,6 +358,10 @@ whole list; `[]` clears it. Trigger type and actions remain unchanged. Metadata 
 validated against the existing trigger and merged so a keyword edit keeps regexes
 and allow lists. A simple pause is `{ "rule": "<rule ID>", "enabled": false }`.
 
+Discord lists a "Block Mention Spam" rule (limit 20) on servers that never made one. It is
+marked `discordDefault` in `list-automod-rules` and is not stored on the server, so it
+cannot be edited or deleted. Creating your own `mention_spam` rule replaces it.
+
 `edit-event` accepts name, description (empty string clears), start/end times,
 external location, and status (`active`, `completed`, `canceled`). It preserves the
 ID and RSVPs. Times require a timezone and are checked against existing times;
@@ -384,7 +388,7 @@ does an author name that matches two people.
 
 ## Testing
 
-Run `npm test` to compile and run all 159 offline regression tests. No bot token or
+Run `npm test` to compile and run all 160 offline regression tests. No bot token or
 Discord connection is needed. Tests use Node's built-in test runner, and GitHub Actions
 runs them on the current Node LTS for pushes to `main` and for pull requests.
 
@@ -565,7 +569,7 @@ Use `read` for sessions that only monitor the server, above all if they can also
 - 52 tools: several bots in one server process (`DISCORD_TOKENS` / `DISCORD_TOKEN_<name>`) with `list-servers`; posting to announcement channels.
 - 55 tools: webhooks (create with GitHub/Slack URLs and an optional URL file, list, delete); 91 offline tests.
 - 56 tools: forum and thread support — threads resolve by name, ID or link in the message tools, `list-threads` enumerates a channel's active and archived threads, forums report guidelines and tags in `get-channel-info`; 112 offline tests.
-- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 159 offline tests.
+- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 160 offline tests.
 - Robustness: the string `"null"` accepted as a clear, member lookup through REST search, bounded member fetches.
 
 ## Credits

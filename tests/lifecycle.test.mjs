@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Collection } from 'discord.js';
 import { editAutomodRule, editEvent, lifecycleTools } from '../build/lifecycle.js';
 import { createEvent, deleteEvent } from '../build/events.js';
-import { deleteAutomodRule } from '../build/automod.js';
+import { deleteAutomodRule, listAutomodRules } from '../build/automod.js';
 
 const start = new Date(Date.now() + 86400000).toISOString();
 const end = new Date(Date.now() + 172800000).toISOString();
@@ -92,4 +92,21 @@ test('empty edits, unknown fields and API failures are surfaced', async () => {
   await assert.rejects(editEvent({ event: 'Test', name: 'x' }, f.r), /Missing Permissions/);
   await assert.rejects(editAutomodRule({ rule: 'Test', enabled: false }, f.r), /Missing Permissions/);
   assert.deepEqual(lifecycleTools.map(t => t.name), ['edit-automod-rule', 'edit-event']);
+});
+
+test('the default mention rule Discord lists but does not store gets an explanation instead of a bare 404', async () => {
+  const notFound = async () => { throw Object.assign(new Error('404: Not Found'), { status: 404, code: 0 }); };
+  const rule = { triggerType: 5, triggerMetadata: { keywordFilter: [], regexPatterns: [], allowList: [], presets: [], mentionTotalLimit: 20 },
+    actions: [], exemptRoles: [], exemptChannels: [], enabled: true, edit: notFound, delete: notFound };
+  const listed = setup({ ...rule, id: '1030554520465440818', name: 'Block Mention Spam' });
+  await assert.rejects(editAutomodRule({ rule: 'Block Mention Spam', mentionLimit: 5 }, listed.r), /default that Discord lists but does not store.*nothing was changed.*To replace it, use create-automod-rule/);
+  await assert.rejects(deleteAutomodRule({ rule: '1030554520465440818' }, listed.r), /default that Discord lists/);
+  assert.equal(JSON.parse((await listAutomodRules({}, listed.r)).content[0].text)[0].discordDefault, true);
+
+  // Any other rule, and any other failure, is reported as Discord gave it.
+  const own = setup(rule);
+  await assert.rejects(editAutomodRule({ rule: 'Test', mentionLimit: 5 }, own.r), /^Error: 404: Not Found$/);
+  assert.ok(!('discordDefault' in JSON.parse((await listAutomodRules({}, own.r)).content[0].text)[0]));
+  listed.item.edit = async () => { throw Object.assign(new Error('Missing Permissions'), { status: 403 }); };
+  await assert.rejects(editAutomodRule({ rule: 'Block Mention Spam', mentionLimit: 5 }, listed.r), /Missing Permissions/);
 });

@@ -2,6 +2,7 @@ import { AutoModerationRuleTriggerType, GuildScheduledEventEntityType, GuildSche
   type AutoModerationRuleEditOptions, type GuildScheduledEventEditOptions } from 'discord.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { changeStoredRule } from './automod.js';
 import { reason, selectUnique, text, type Resolvers } from './shared.js';
 
 const changed = (value: Record<string, unknown>, ignored: string[]) =>
@@ -50,7 +51,7 @@ export async function editAutomodRule(args: unknown, r: Resolvers) {
       data.triggerMetadata = { mentionTotalLimit: p.mentionLimit, mentionRaidProtectionEnabled: meta.mentionRaidProtectionEnabled };
     }
   }
-  await rule.edit(data);
+  await changeStoredRule(rule, () => rule.edit(data));
   return text(`AutoMod rule ${rule.id} updated in ${guild.name}. Omitted properties preserved.`);
 }
 
