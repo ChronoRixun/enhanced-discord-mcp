@@ -1,5 +1,6 @@
 import type { Role, RoleEditOptions } from 'discord.js';
 import { z } from 'zod';
+import { assertRoleAllowed } from './access.js';
 import { clearable, findRole, hexColor, json, parseColor, permissionList, reason, text, type Resolvers } from './shared.js';
 
 export const CreateRoleSchema = z.object({
@@ -49,6 +50,7 @@ export function serializeRole(role: Role) {
 
 export async function createRole(args: unknown, r: Resolvers) {
   const { server, name, color, hoist, mentionable, permissions, reason: why } = CreateRoleSchema.parse(args);
+  assertRoleAllowed(permissions ?? [], `Creating "${name}"`);
   const guild = await r.findGuild(server);
   const role = await guild.roles.create({
     name,

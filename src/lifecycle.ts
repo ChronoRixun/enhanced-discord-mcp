@@ -1,5 +1,6 @@
 import { AutoModerationRuleTriggerType, GuildScheduledEventEntityType, GuildScheduledEventStatus,
   type AutoModerationRuleEditOptions, type GuildScheduledEventEditOptions } from 'discord.js';
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { reason, selectUnique, text, type Resolvers } from './shared.js';
 
@@ -92,7 +93,7 @@ export async function editEvent(args: unknown, r: Resolvers) {
   return text(`Event ${event.id} updated in ${guild.name}. Link: ${event.url}`);
 }
 
-export const lifecycleTools = [
+export const lifecycleTools: Tool[] = [
   { name: 'edit-automod-rule', description: 'Edit or enable/disable an existing AutoMod rule without recreating it. Omitted fields and actions are preserved; exemption arrays replace the list (IDs only, [] clears). Trigger type cannot change.', inputSchema: {
     type: 'object', additionalProperties: false, properties: {
       server: { type: 'string' }, rule: { type: 'string' }, name: { type: 'string' }, enabled: { type: 'boolean' },

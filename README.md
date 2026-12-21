@@ -131,6 +131,10 @@ preserves the original array response for existing clients.
 Each message also includes:
 
 - `id`, `url`, `channelId`, `serverId`, `authorId`, and `authorBot`.
+- `authorIsOwner`, `authorIsWebhook`, `authorRoles` (names, highest first) and
+  `authorJoinedAt`. These come from Discord, so they show who is really speaking when a
+  display name or the text claims otherwise. Roles and join date are null for webhooks,
+  for people who have left, and when the lookup fails.
 - `editedTimestamp`, `type`, and `pinned`.
 - `embeds`: complete Discord embed JSON, including fields, footer and images.
 - `attachments`: IDs, filenames, descriptions, URLs, MIME types, byte sizes,
@@ -460,8 +464,28 @@ If the bot is in only one server, the parameter is optional. Every tool honours 
 explicit `server`; when none is given and the bot is in several servers, the error
 lists the servers it can see.
 
+## Access levels
+
+`DISCORD_MCP_ACCESS` limits what a session can do. Set it next to the bot token in the
+MCP client's configuration and restart the connection.
+
+| Value | Allows |
+|---|---|
+| `read` | Reading only |
+| `write` | Also sending, reacting, pinning, creating, tagging, editing channels and assigning ordinary roles |
+| `full` (default) | Everything, including deleting, moderating members, changing permissions, and replacing onboarding, the welcome screen or the rules |
+
+Tools outside the level are neither listed nor accepted, and an unknown value stops the
+server from starting. Below `full`, roles that carry moderation powers cannot be created,
+assigned or removed, so a `write` session cannot hand those powers to someone else. The
+table is in `src/access.ts`; it also supplies the MCP annotations (`readOnlyHint`,
+`destructiveHint`, `idempotentHint`) that clients use to decide when to ask for approval.
+
+Use `read` for sessions that only monitor the server, above all if they can also run code.
+
 ## Security
 
+- Message content, names, thread titles and attachments come from strangers and may contain text aimed at an AI reading them. Treat them as data, and give monitoring sessions `DISCORD_MCP_ACCESS=read`.
 - Configure approvals in your MCP client. This server does not implement its own approval dialog.
 - The bot token is stored in local configuration, never transmitted through chat
 - Channel and server access follows Discord's permission model. Grant only the permissions needed for the tools you use.
