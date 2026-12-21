@@ -573,6 +573,10 @@ Use `read` for sessions that only monitor the server, above all if they can also
 - Original project by [v-3](https://github.com/v-3/discordmcp)
 - Extended by [ChronoRixun](https://github.com/ChronoRixun)
 
+## License
+
+MIT, like the original project. See [LICENSE](LICENSE).
+
 ## Remaining community features
 
 The MCP is an administration interface, not yet an always-on community bot.
