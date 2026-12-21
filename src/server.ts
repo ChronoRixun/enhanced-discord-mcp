@@ -26,7 +26,7 @@ import { bulkDeleteMessages, getAuditLog, getMember, listBans, listReactionUsers
 import { findMember } from './member-lookup.js';
 import { findRole, UNTRUSTED, type Resolvers } from './shared.js';
 import type { BotPool } from './bots.js';
-import { advertise, assertAllowed, assertRoleAllowed } from './access.js';
+import { advertise, assertAllowed, assertRoleAllowed, mentionLimits } from './access.js';
 
 // Every bot token in the environment becomes a client of its own; guild lookups search all of them (bots.ts).
 let bots: BotPool;
@@ -947,7 +947,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { server: srv, channel: chId, messageId, message: newContent } = EditMessageSchema.parse(args);
         const channel = await findChannel(chId, srv);
         const msg = await channel.messages.fetch(messageId);
-        await msg.edit(newContent);
+        await msg.edit({ content: newContent, ...mentionLimits() });
         return { content: [{ type: "text", text: `Message ${messageId} edited in #${channel.name}.` }] };
       }
 

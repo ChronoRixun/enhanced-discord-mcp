@@ -1,6 +1,7 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { ChannelFlags, type ForumChannel, type GuildForumTag, type NewsChannel, type TextChannel, type ThreadChannel } from 'discord.js';
 import { z } from 'zod';
+import { mentionLimits } from './access.js';
 import { snowflake } from './read-messages.js';
 import { json, reason, type Resolvers } from './shared.js';
 import { isForumChannelType, isThreadChannelType, serializeThread } from './threads.js';
@@ -80,7 +81,7 @@ export async function createThread(args: unknown, r: Pick<Resolvers, 'findChanne
     if (!p.message) throw new Error(`#${forum.name} is a forum: message is required and becomes the first post`);
     const appliedTags = resolveTags(forum, p.tags ?? []);
     checkTagCount(forum, appliedTags);
-    const post = await forum.threads.create({ ...options, message: { content: p.message }, ...(appliedTags.length && { appliedTags }) });
+    const post = await forum.threads.create({ ...options, message: { content: p.message, ...mentionLimits() }, ...(appliedTags.length && { appliedTags }) });
     return json(serializeThread(post));
   }
   if (p.tags) throw new Error(`Tags only exist on forum posts; #${channel.name} is not a forum`);
@@ -88,7 +89,7 @@ export async function createThread(args: unknown, r: Pick<Resolvers, 'findChanne
   const thread = await parent.threads.create({ ...options, ...(p.fromMessageId && { startMessage: p.fromMessageId }) }) as ThreadChannel;
   if (p.message) {
     try {
-      await thread.send({ content: p.message });
+      await thread.send({ content: p.message, ...mentionLimits() });
     } catch (error) {
       // The thread exists by now: say so, or a retry would open a second one.
       throw new Error(`Thread "${thread.name}" (${thread.id}) was created, but its first message failed: ${error instanceof Error ? error.message : String(error)}`);

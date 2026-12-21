@@ -147,6 +147,7 @@ test('a saved cursor starts now, carries on, and does not move when a read fails
   const c = community({ general: { ids: [message] } });
   assert.deepEqual(contents(await c.run({ cursor: 'watch' }, later)), [`general:${message}`]);
   assert.deepEqual((await c.run({ cursor: 'watch' }, later)).messages, []);
+  await Promise.all(Array.from({ length: 5 }, () => c.run({ cursor: 'watch', since: message }, later))); // same cursor, same process
   assert.deepEqual(await readdir(join(directory, 'state')), ['activity-1-watch.txt']);
   await writeFile(join(directory, 'state', 'activity-1-watch.txt'), 'nonsense');
   await assert.rejects(c.run({ cursor: 'watch' }, later), /is damaged/);

@@ -1,5 +1,5 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { PermissionsString } from 'discord.js';
+import type { MessageMentionOptions, PermissionsString } from 'discord.js';
 
 /**
  * What a tool can do to a server:
@@ -46,16 +46,12 @@ export const toolClasses: Record<string, ToolClass> = {
   'edit-channel': 'write',
   'set-channel-topic': 'write',
   'set-slowmode': 'write',
-  'lock-channel': 'write',
-  'unlock-channel': 'write',
   'create-thread': 'write',
   'edit-thread': 'write',
-  'create-webhook': 'write',
   'create-invite': 'write',
   'create-role': 'write',
   'assign-role': 'write',
   'remove-role': 'write',
-  'create-automod-rule': 'write',
   'create-event': 'write',
 
   'delete-message': 'destructive',
@@ -66,9 +62,13 @@ export const toolClasses: Record<string, ToolClass> = {
   'delete-automod-rule': 'destructive',
   'delete-event': 'destructive',
   'edit-event': 'destructive', // can cancel or complete an event, which is final
+  'create-automod-rule': 'destructive', // can stop everyone posting, or time members out
   'edit-automod-rule': 'destructive', // can switch protection off or empty its lists
   'edit-role': 'destructive', // replaces the permission set
   'set-channel-permissions': 'destructive',
+  'lock-channel': 'destructive', // both edit what @everyone may do in the channel
+  'unlock-channel': 'destructive',
+  'create-webhook': 'destructive', // whoever holds the URL can post anything, @everyone included, past every limit here
   'remove-channel-overwrite': 'destructive',
   'set-onboarding': 'destructive',
   'set-welcome-screen': 'destructive',
@@ -126,6 +126,14 @@ export function assertAllowed(name: string, access: Access = currentAccess()): v
   const kind = classOf(name);
   if (allowed[access].includes(kind)) return;
   throw new Error(`"${name}" is a ${kind} tool and this server runs with DISCORD_MCP_ACCESS=${access}. Only the person running the server can change that.`);
+}
+
+/**
+ * Send options that decide who a message may notify. At full the text pings whatever it mentions, roles included.
+ * Below full only people can be pinged: the bot may be allowed to use @everyone where the session is not.
+ */
+export function mentionLimits(access: Access = currentAccess()): { allowedMentions?: MessageMentionOptions } {
+  return access === 'full' ? {} : { allowedMentions: { parse: ['users'], repliedUser: true } };
 }
 
 /** For the one destructive corner of an otherwise ordinary write tool. */

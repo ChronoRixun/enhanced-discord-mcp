@@ -1,6 +1,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { Collection, PermissionsBitField } from 'discord.js';
+import { ChannelType, Collection, PermissionsBitField, TextChannel } from 'discord.js';
+import { createThread } from '../build/thread-write.js';
+import { sendMessage, sendEmbed } from '../build/send.js';
 import { toolClasses, currentAccess, assertAllowed, advertise } from '../build/access.js';
 import { connect, withAccess } from './helpers.mjs';
 
@@ -10,6 +12,10 @@ const member = {
   id: '100000000000000001', user: { tag: 'tester' }, displayName: 'tester',
   roles: { add: async r => { calls.push(['add', r.name]); }, remove: async r => { calls.push(['remove', r.name]); } },
 };
+const channel = Object.assign(Object.create(TextChannel.prototype), {
+  id: '200000000000000001', name: 'announcements', type: ChannelType.GuildText,
+  messages: { fetch: async () => ({ edit: async data => { calls.push(['edit', data]); } }) },
+});
 const guild = {
   id: '1', name: 'Community',
   roles: {
@@ -17,7 +23,9 @@ const guild = {
     create: async data => { calls.push(['create', data.name]); return { ...data, id: 'r3' }; },
   },
   members: { fetch: async () => member },
+  client: { channels: { fetch: async () => channel } },
 };
+Object.defineProperty(channel, 'guild', { value: guild });
 const client = await connect({ findGuild: async () => { calls.push(['findGuild']); return guild; } });
 after(() => client.close());
 
@@ -85,5 +93,39 @@ test('tools that return member-written text say it is untrusted', async () => {
   const tools = await withAccess('read', async () => (await client.listTools()).tools);
   for (const name of ['read-messages', 'get-message', 'list-pins', 'list-threads']) {
     assert.match(tools.find(t => t.name === name).description, /untrusted data/, name);
+  }
+});
+
+test('changing who may post, webhooks and new AutoMod rules all need full access', async () => {
+  await withAccess('write', async () => {
+    calls.length = 0;
+    for (const name of ['unlock-channel', 'lock-channel', 'create-webhook', 'create-automod-rule']) {
+      await assert.rejects(call(name, { channel: 'announcements', name: 'x' }), new RegExp(`"${name}" is a destructive tool`), name);
+    }
+    assert.deepEqual(calls, []);
+  });
+});
+
+test('below full, messages can ping people but never roles or everyone; at full, Discord decides', async () => {
+  const text = '@everyone <@&100000000000000009> <@100000000000000001>';
+  const sends = [];
+  const record = async data => { sends.push(data); return { id: '1', url: '', name: 't', parent: null }; };
+  const target = { name: 'general', type: ChannelType.GuildText, guild: { name: 'Community' }, send: record, threads: { create: async () => ({ ...await record({ thread: true }), send: record }) } };
+  const forum = { name: 'bugs', type: ChannelType.GuildForum, availableTags: [], threads: { create: async data => record(data.message) } };
+  const run = async () => {
+    sends.length = calls.length = 0;
+    await sendMessage({ channel: 'x', message: text, replyTo: '100000000000000005' }, async () => target);
+    await sendEmbed({ channel: 'x', content: text, title: 'T' }, async () => target);
+    await createThread({ channel: 'x', name: 'T', message: text }, { findChannelOrForum: async () => target });
+    await createThread({ channel: 'x', name: 'T', message: text }, { findChannelOrForum: async () => forum });
+    await call('edit-message', { channel: channel.id, messageId: '1', message: text });
+    const all = [...sends.filter(s => !s.thread), calls.find(c => c[0] === 'edit')[1]];
+    assert.equal(all.length, 5);
+    assert.ok(all.every(s => s.content === text));
+    return all.map(s => s.allowedMentions);
+  };
+  for (const mentions of await withAccess('write', run)) assert.deepEqual(mentions, { parse: ['users'], repliedUser: true });
+  for (const access of ['full', undefined]) {
+    for (const mentions of await withAccess(access, run)) assert.equal(mentions, undefined);
   }
 });

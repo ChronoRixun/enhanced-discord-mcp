@@ -20,7 +20,7 @@
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
 - **What is new, in one call:** `get-activity` reports new messages and threads across the server since a message, a time or a saved cursor.
 - **Access levels:** `DISCORD_MCP_ACCESS` limits a session to reading, to ordinary writes, or not at all, and every tool carries MCP annotations.
-- **Tested behavior:** 157 offline regression tests cover every module, including the server itself through an MCP client.
+- **Tested behavior:** 159 offline regression tests cover every module, including the server itself through an MCP client.
 
 ## Tools
 
@@ -384,7 +384,7 @@ does an author name that matches two people.
 
 ## Testing
 
-Run `npm test` to compile and run all 157 offline regression tests. No bot token or
+Run `npm test` to compile and run all 159 offline regression tests. No bot token or
 Discord connection is needed. Tests use Node's built-in test runner, and GitHub Actions
 runs them on the current Node LTS for pushes to `main` and for pull requests.
 
@@ -528,12 +528,13 @@ MCP client's configuration and restart the connection.
 | Value | Allows |
 |---|---|
 | `read` | Reading only |
-| `write` | Also sending, reacting, pinning, creating, tagging, editing channels and assigning ordinary roles |
-| `full` (default) | Everything, including deleting, moderating members, changing permissions, and replacing onboarding, the welcome screen or the rules |
+| `write` | Also sending, reacting, pinning, tagging, creating channels, threads, events and ordinary roles, editing channels, and assigning ordinary roles |
+| `full` (default) | Everything, including deleting, moderating members, changing permissions (locking and unlocking channels too), webhooks, AutoMod rules, and replacing onboarding, the welcome screen or the rules |
 
 Tools outside the level are neither listed nor accepted, and an unknown value stops the
 server from starting. Below `full`, roles that carry moderation powers cannot be created,
-assigned or removed, so a `write` session cannot hand those powers to someone else. The
+assigned or removed, so a `write` session cannot hand those powers to someone else. Its messages can ping
+people, but `@everyone`, `@here` and roles appear as plain text without notifying anyone. The
 table is in `src/access.ts`; it also supplies the MCP annotations (`readOnlyHint`,
 `destructiveHint`, `idempotentHint`) that clients use to decide when to ask for approval.
 
@@ -564,7 +565,7 @@ Use `read` for sessions that only monitor the server, above all if they can also
 - 52 tools: several bots in one server process (`DISCORD_TOKENS` / `DISCORD_TOKEN_<name>`) with `list-servers`; posting to announcement channels.
 - 55 tools: webhooks (create with GitHub/Slack URLs and an optional URL file, list, delete); 91 offline tests.
 - 56 tools: forum and thread support — threads resolve by name, ID or link in the message tools, `list-threads` enumerates a channel's active and archived threads, forums report guidelines and tags in `get-channel-info`; 112 offline tests.
-- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 157 offline tests.
+- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 159 offline tests.
 - Robustness: the string `"null"` accepted as a clear, member lookup through REST search, bounded member fetches.
 
 ## Credits

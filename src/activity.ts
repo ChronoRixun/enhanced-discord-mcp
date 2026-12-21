@@ -1,7 +1,9 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { ChannelType, PermissionFlagsBits, type Guild, type GuildBasedChannel, type Message, type ThreadChannel } from 'discord.js';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { fetchAuthors, serializeInBatch, snowflake } from './read-messages.js';
 import { json, UNTRUSTED, type PostableChannel, type Resolvers } from './shared.js';
@@ -50,9 +52,22 @@ async function loadCursor(file: string): Promise<bigint | null> {
 
 async function saveCursor(file: string, value: bigint) {
   await mkdir(join(file, '..'), { recursive: true });
-  const partial = `${file}.${process.pid}.tmp`;
-  await writeFile(partial, String(value));
-  await rename(partial, file); // Never leaves a half-written cursor behind.
+  const partial = `${file}.${randomUUID()}.tmp`; // unique per save: two calls may save the same cursor at once
+  try {
+    await writeFile(partial, String(value));
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rename(partial, file); // Never leaves a half-written cursor behind.
+        return;
+      } catch (error) {
+        // Windows refuses to replace a file another call is replacing or reading at that moment.
+        if (attempt === 10 || !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+        await sleep(attempt * 10 + Math.random() * 20);
+      }
+    }
+  } finally {
+    await rm(partial, { force: true });
+  }
 }
 
 const isFeed = (channel: GuildBasedChannel) =>

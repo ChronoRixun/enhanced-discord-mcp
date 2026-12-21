@@ -1,4 +1,5 @@
 import { EmbedBuilder, type APIEmbed } from 'discord.js';
+import { mentionLimits } from './access.js';
 import type { PostableChannel } from './shared.js';
 import { z } from 'zod';
 import { snowflake } from './read-messages.js';
@@ -55,7 +56,7 @@ function replyOptions(replyTo: string | undefined) {
 export async function sendMessage(args: unknown, findChannel: ChannelResolver) {
   const { server, channel: identifier, message, replyTo } = SendMessageSchema.parse(args);
   const channel = await findChannel(identifier, server);
-  const sent = await channel.send({ content: message, ...replyOptions(replyTo) });
+  const sent = await channel.send({ content: message, ...replyOptions(replyTo), ...mentionLimits() });
   return { content: [{ type: 'text' as const,
     text: `Message sent to #${channel.name} in ${channel.guild.name}. Message ID: ${sent.id}. Link: ${sent.url}` }] };
 }
@@ -64,7 +65,7 @@ export async function sendEmbed(args: unknown, findChannel: ChannelResolver) {
   const { server, channel: identifier, content, replyTo, ...embedInput } = SendEmbedSchema.parse(args);
   const embed = buildEmbed(embedInput);
   const channel = await findChannel(identifier, server);
-  const sent = await channel.send({ ...(content !== undefined && { content }), embeds: [embed], ...replyOptions(replyTo) });
+  const sent = await channel.send({ ...(content !== undefined && { content }), embeds: [embed], ...replyOptions(replyTo), ...mentionLimits() });
   return { content: [{ type: 'text' as const,
     text: `Embed sent to #${channel.name} in ${channel.guild.name}. Message ID: ${sent.id}. Link: ${sent.url}` }] };
 }
