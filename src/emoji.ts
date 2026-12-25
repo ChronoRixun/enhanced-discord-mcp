@@ -128,8 +128,10 @@ export async function deleteEmoji(args: unknown, r: Pick<Resolvers, 'findGuild'>
 export function tagEmoji(value: string): { id: string | null; name: string | null } {
   const id = /^<a?:\w+:(\d{17,20})>$/.exec(value)?.[1];
   if (id) return { id, name: null };
-  if (/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)/u.test(value)) return { id: null, name: value };
-  throw new Error(`"${value}" is not an emoji. Use the character itself, or a custom one as <:name:id> (the "use" value in list-emojis)`);
+  // One visible character: joined emoji such as flags and families count as one, "✅ Fixed" does not.
+  const single = Array.from(new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(value)).length === 1;
+  if (single && /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)/u.test(value)) return { id: null, name: value };
+  throw new Error(`"${value}" is not a single emoji. Use the character itself, or a custom one as <:name:id> (the "use" value in list-emojis)`);
 }
 
 const string = { type: 'string' };

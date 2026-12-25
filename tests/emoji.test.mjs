@@ -111,6 +111,6 @@ test('edit-emoji and delete-emoji find an emoji in every notation', async () => 
 
 test('tag emoji are sent as an ID or a character, never both', () => {
   assert.deepEqual(tagEmoji(`<:show23:${A}>`), { id: A, name: null });
-  for (const value of ['✅', '❤️', '🇪🇸', '1️⃣']) assert.deepEqual(tagEmoji(value), { id: null, name: value });
-  for (const value of ['show23', ':show23:', '5', '']) assert.throws(() => tagEmoji(value), /is not an emoji/);
+  for (const value of ['✅', '❤️', '🇪🇸', '1️⃣', '👨‍👩‍👧', '👍🏽', '🏴󠁧󠁢󠁥󠁮󠁧󠁿']) assert.deepEqual(tagEmoji(value), { id: null, name: value });
+  for (const value of ['show23', ':show23:', '5', '', '✅ Fixed', '✅✅', '✅ ', `<:show23:${A}> x`]) assert.throws(() => tagEmoji(value), /is not a single emoji/, value);
 });

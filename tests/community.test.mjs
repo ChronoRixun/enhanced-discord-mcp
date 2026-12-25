@@ -241,6 +241,6 @@ test('tagEmojis changes only the named tags, keeps every ID, and works together 
   await editChannel({ channel: 'x', tags: ['Open', 'Fixed', 'New'], tagEmojis: { New: '🆕', Open: null } }, f.r);
   assert.deepEqual(f.edits[1].availableTags, [{ ...open, emoji: null }, fixed, { name: 'New', emoji: { id: null, name: '🆕' } }]);
   await assert.rejects(editChannel({ channel: 'x', tagEmojis: { Nope: '✅' } }, f.r), /has no tag "Nope". Tags: "Open", "Fixed"/);
-  await assert.rejects(editChannel({ channel: 'x', tagEmojis: { Open: 'bat' } }, f.r), /is not an emoji/);
+  await assert.rejects(editChannel({ channel: 'x', tagEmojis: { Open: 'bat' } }, f.r), /is not a single emoji/);
   assert.equal(f.edits.length, 2);
 });
