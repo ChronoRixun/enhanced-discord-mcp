@@ -1,9 +1,10 @@
 import {
   ChannelFlags, ChannelType, GuildOnboardingMode, GuildOnboardingPromptType,
-  type ForumChannel, type Guild, type GuildOnboarding, type GuildOnboardingEditOptions, type WelcomeScreen,
+  type ForumChannel, type Guild, type GuildForumTagData, type GuildOnboarding, type GuildOnboardingEditOptions, type WelcomeScreen,
 } from 'discord.js';
 import { z } from 'zod';
 import { assertFull } from './access.js';
+import { tagEmoji } from './emoji.js';
 import { planForumTags } from './thread-write.js';
 import { isForumChannelType } from './threads.js';
 import { findRole, json, reason, text, type Resolvers } from './shared.js';
@@ -66,9 +67,10 @@ export const EditChannelSchema = z.object({
   slowmodeSeconds: z.number().int().min(0).max(21600).optional(),
   nsfw: z.boolean().optional(),
   tags: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
+  tagEmojis: z.record(z.string(), z.preprocess(value => (value === 'null' ? null : value), z.string().min(1).max(64).nullable())).optional(),
   requireTag: z.boolean().optional(),
   reason,
-}).refine(value => ['name', 'topic', 'category', 'slowmodeSeconds', 'nsfw', 'tags', 'requireTag'].some(key => value[key as keyof typeof value] !== undefined),
+}).refine(value => ['name', 'topic', 'category', 'slowmodeSeconds', 'nsfw', 'tags', 'tagEmojis', 'requireTag'].some(key => value[key as keyof typeof value] !== undefined),
   'Provide at least one channel property to change');
 
 export function serializeOnboarding(onboarding: GuildOnboarding) {
@@ -221,14 +223,23 @@ export async function editChannel(args: unknown, r: Resolvers) {
   if (p.slowmodeSeconds !== undefined) data.rateLimitPerUser = p.slowmodeSeconds;
   if (p.nsfw !== undefined) data.nsfw = p.nsfw;
   let tagChanges: { added: string[]; removed: string[] } | undefined;
-  if (p.tags !== undefined || p.requireTag !== undefined) {
-    if (!isForumChannelType(channel.type)) throw new Error(`tags and requireTag only apply to forums; #${channel.name} is not one`);
+  if (p.tags !== undefined || p.tagEmojis !== undefined || p.requireTag !== undefined) {
+    if (!isForumChannelType(channel.type)) throw new Error(`tags, tagEmojis and requireTag only apply to forums; #${channel.name} is not one`);
     const forum = channel as ForumChannel;
     if (p.tags !== undefined) {
       const { availableTags, ...diff } = planForumTags(forum.availableTags, p.tags);
       if (diff.removed.length) assertFull(`Deleting forum tags (${diff.removed.join(', ')})`);
       data.availableTags = availableTags;
       tagChanges = diff;
+    }
+    if (p.tagEmojis !== undefined) {
+      const tags = [...((data.availableTags ?? forum.availableTags) as GuildForumTagData[])];
+      for (const [name, emoji] of Object.entries(p.tagEmojis)) {
+        const at = tags.findIndex(tag => tag.name.toLowerCase() === name.trim().toLowerCase());
+        if (at < 0) throw new Error(`#${forum.name} has no tag "${name}". Tags: ${tags.map(tag => `"${tag.name}"`).join(', ') || 'none'}`);
+        tags[at] = { ...tags[at], emoji: emoji === null ? null : tagEmoji(emoji) }; // a copy, the ID included
+      }
+      data.availableTags = tags;
     }
     if (p.requireTag !== undefined) {
       data.flags = p.requireTag ? forum.flags.bitfield | ChannelFlags.RequireTag : forum.flags.bitfield & ~ChannelFlags.RequireTag;
@@ -253,6 +264,7 @@ export async function editChannel(args: unknown, r: Resolvers) {
     p.slowmodeSeconds !== undefined ? `slowmode ${p.slowmodeSeconds}s` : '',
     p.nsfw !== undefined ? `nsfw ${p.nsfw}` : '',
     tagChanges ? `tags set (added: ${tagChanges.added.join(', ') || 'none'}; removed: ${tagChanges.removed.join(', ') || 'none'})` : '',
+    p.tagEmojis !== undefined ? `emoji changed on ${Object.keys(p.tagEmojis).join(', ')}` : '',
     p.requireTag !== undefined ? `tag ${p.requireTag ? 'required' : 'optional'} on new posts` : '',
   ].filter(Boolean).join(', ');
   return text(`#${before} in ${guild.name}: ${changes}.`);

@@ -23,6 +23,7 @@ import { createWebhook, listWebhooks, deleteWebhook } from './webhooks.js';
 import { createThread, editThread, threadWriteTools } from './thread-write.js';
 import { activityTools, getActivity } from './activity.js';
 import { bulkDeleteMessages, getAuditLog, getMember, listBans, listReactionUsers, moderationContextTools } from './moderation-context.js';
+import { createEmoji, deleteEmoji, editEmoji, emojiTools, listEmojis } from './emoji.js';
 import { findMember } from './member-lookup.js';
 import { findRole, UNTRUSTED, type Resolvers } from './shared.js';
 import type { BotPool } from './bots.js';
@@ -218,6 +219,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       ...threadWriteTools,
       ...activityTools,
       ...moderationContextTools,
+      ...emojiTools,
       {
         name: "send-message",
         description: "Send a message to a Discord channel, optionally as a reply",
@@ -727,6 +729,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             topic: { type: ["string", "null"] }, category: { type: ["string", "null"], description: "Category name or ID; null moves it out" },
             slowmodeSeconds: { type: "integer", minimum: 0, maximum: 21600 }, nsfw: { type: "boolean" }, reason: { type: "string" },
             tags: { type: "array", maxItems: 20, items: { type: "string", maxLength: 20 }, description: "Forum only: the complete list of tag names to offer. Tags already there keep their posts; a tag left out is deleted and comes off every post that has it" },
+            tagEmojis: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "Forum only: emoji per tag name, e.g. {\"Fixed\": \"✅\"}; custom ones as <:name:id>, null removes. Other tags keep theirs" },
             requireTag: { type: "boolean", description: "Forum only: every new post must have a tag" },
           },
           required: ["channel"],
@@ -1108,6 +1111,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return { content: [{ type: "text", text: `Members of ${guild.name} (${guild.memberCount} total):\n${lines.join('\n')}` }] };
       }
 
+      case "list-emojis": return await listEmojis(args, resolvers);
+      case "create-emoji": return await createEmoji(args, resolvers);
+      case "edit-emoji": return await editEmoji(args, resolvers);
+      case "delete-emoji": return await deleteEmoji(args, resolvers);
       case "get-member": return await getMember(args, resolvers);
       case "list-bans": return await listBans(args, resolvers);
       case "get-audit-log": return await getAuditLog(args, resolvers);

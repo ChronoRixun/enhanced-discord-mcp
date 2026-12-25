@@ -1,6 +1,6 @@
 # Enhanced Discord MCP Server
 
-**64 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
+**68 tools** for Discord messaging and community management through Codex, Claude, and other MCP clients. Runs locally over stdio using your Discord bot.
 
 ## Highlights
 
@@ -20,7 +20,7 @@
 - **Validated before sending:** permission names, colours, IDs, dates and rule shapes are checked locally, so a bad request fails with a clear message instead of a Discord error.
 - **What is new, in one call:** `get-activity` reports new messages and threads across the server since a message, a time or a saved cursor.
 - **Access levels:** `DISCORD_MCP_ACCESS` limits a session to reading, to ordinary writes, or not at all, and every tool carries MCP annotations.
-- **Tested behavior:** 160 offline regression tests cover every module, including the server itself through an MCP client.
+- **Tested behavior:** 169 offline regression tests cover every module, including the server itself through an MCP client.
 
 ## Tools
 
@@ -50,7 +50,7 @@
 | `set-channel-permissions` | Allow, deny or clear named permissions for one role or member in a channel |
 | `remove-channel-overwrite` | Remove a role's or member's overwrite so it inherits again |
 | `set-channel-topic` | Set or update a channel's topic/description |
-| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW; on a forum, its post tags and whether posts need one |
+| `edit-channel` | Rename, set or clear the topic, move under a category (or out), slowmode, NSFW; on a forum, its post tags, their emoji and whether posts need one |
 | `lock-channel` | Deny sending messages and adding reactions for `@everyone` in a channel |
 | `unlock-channel` | Clear the `@everyone` send/reaction overrides set by locking |
 | `set-slowmode` | Set slowmode delay on a channel (0 to disable) |
@@ -94,6 +94,11 @@
 | `list-automod-rules` | Rules as JSON with triggers, actions and exemptions |
 | `edit-automod-rule` | Enable/disable or edit a rule in place; preserve actions and omitted fields |
 | `delete-automod-rule` | Delete a rule by name or ID |
+| **Emoji** | |
+| `list-emojis` | Custom emoji, who added them, slots used, and how to write each one |
+| `create-emoji` | Add a custom emoji from an image in one chosen folder |
+| `edit-emoji` | Rename a custom emoji |
+| `delete-emoji` | Delete a custom emoji |
 | **Events** | |
 | `create-event` | Scheduled event in a voice/stage channel or at an external location |
 | `list-events` | Events as JSON with status, times and interested counts |
@@ -338,6 +343,26 @@ before the webhook is created and removed again if Discord refuses. `list-webhoo
 never returns URLs. `delete-webhook` takes an ID or a name; `channel` narrows a name
 that webhooks in several channels share. The bot needs Manage Webhooks.
 
+## Custom emoji
+
+`create-emoji` uploads an image from this computer, so it is off until
+`DISCORD_MCP_UPLOAD_DIR` is set to the full path of a folder, next to the bot token in the
+MCP client's configuration. Put images there and pass the file name:
+
+```json
+{"name":"show23","file":"show23.png"}
+```
+
+Only that folder and its subfolders can be read. Full paths, `..`, web links and shortcuts
+that lead out of the folder are refused, and the file must really be a PNG, JPEG, GIF or WebP
+of at most 256 KB. 128x128 pixels works best. A server without boosts has 50 slots for still
+and 50 for animated emoji. The bot needs Create Expressions, and Manage Expressions to rename
+or delete emoji added by others.
+
+`list-emojis` gives each emoji a `use` value such as `<:show23:ID>`. Paste it into messages,
+`add-reaction`, onboarding options, or `edit-channel`'s `tagEmojis`, which sets the emoji on
+forum tags: `{"channel":"show23-bugs","tagEmojis":{"Fixed":"✅"}}`.
+
 ## AutoMod, events and timeouts
 
 `create-automod-rule` creates a native Discord AutoMod rule. `trigger` is one of
@@ -388,7 +413,7 @@ does an author name that matches two people.
 
 ## Testing
 
-Run `npm test` to compile and run all 160 offline regression tests. No bot token or
+Run `npm test` to compile and run all 169 offline regression tests. No bot token or
 Discord connection is needed. Tests use Node's built-in test runner, and GitHub Actions
 runs them on the current Node LTS for pushes to `main` and for pull requests.
 
@@ -402,7 +427,7 @@ npm test
 - Node.js 18 or higher (use a currently supported LTS release)
 - A Discord bot token
 - The bot must be invited to your server with these permissions:
-  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events, Manage Webhooks, View Audit Log (for get-audit-log)
+  - **General:** Manage Server, Manage Channels, Manage Roles, View Channels, Create Instant Invite, Kick Members, Ban Members, Moderate Members, Manage Events, Manage Webhooks, View Audit Log (for get-audit-log), Create Expressions and Manage Expressions (for emoji)
   - **Text:** Send Messages, Send Messages in Threads, Create Public Threads, Manage Threads, Manage Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Use External Emojis
 - **Privileged Gateway Intents** enabled in the Developer Portal:
   - Message Content Intent
@@ -462,7 +487,7 @@ optional MCP servers, so slow servers can delay startup. See the
 
 If tools are missing after restarting, check the configured script path first:
 it must point to this rebuilt checkout, not an older clone. The current build
-advertises **64 tools** at the default access level. This build
+advertises **68 tools** at the default access level. This build
 has been loaded successfully in Codex and verified with a live read-only Discord
 call; that does not imply every mutation has been live-tested.
 
@@ -533,7 +558,7 @@ MCP client's configuration and restart the connection.
 |---|---|
 | `read` | Reading only |
 | `write` | Also sending, reacting, pinning, tagging, creating channels, threads, events and ordinary roles, editing channels, and assigning ordinary roles |
-| `full` (default) | Everything, including deleting, moderating members, changing permissions (locking and unlocking channels too), webhooks, AutoMod rules, and replacing onboarding, the welcome screen or the rules |
+| `full` (default) | Everything, including deleting, moderating members, changing emoji and permissions (locking and unlocking channels too), webhooks, AutoMod rules, and replacing onboarding, the welcome screen or the rules |
 
 Tools outside the level are neither listed nor accepted, and an unknown value stops the
 server from starting. Below `full`, roles that carry moderation powers cannot be created,
@@ -569,7 +594,8 @@ Use `read` for sessions that only monitor the server, above all if they can also
 - 52 tools: several bots in one server process (`DISCORD_TOKENS` / `DISCORD_TOKEN_<name>`) with `list-servers`; posting to announcement channels.
 - 55 tools: webhooks (create with GitHub/Slack URLs and an optional URL file, list, delete); 91 offline tests.
 - 56 tools: forum and thread support — threads resolve by name, ID or link in the message tools, `list-threads` enumerates a channel's active and archived threads, forums report guidelines and tags in `get-channel-info`; 112 offline tests.
-- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 160 offline tests.
+- 64 tools: `create-thread`, `edit-thread` and forum tag editing, `get-activity`, `get-member`, `list-bans`, `get-audit-log`, `bulk-delete-messages`, `list-reaction-users`; access levels, tool annotations and author context on messages; `set-onboarding` keeps prompt and option IDs; 159 offline tests.
+- 68 tools: custom emoji (list, add from a chosen folder, rename, delete), emoji on forum tags, and an explanation for Discord's default mention rule; 169 offline tests.
 - Robustness: the string `"null"` accepted as a clear, member lookup through REST search, bounded member fetches.
 
 ## Credits

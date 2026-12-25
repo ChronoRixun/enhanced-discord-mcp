@@ -29,6 +29,7 @@ export const toolClasses: Record<string, ToolClass> = {
   'get-rules-screening': 'read',
   'list-automod-rules': 'read',
   'list-events': 'read',
+  'list-emojis': 'read',
   'get-member': 'read',
   'list-bans': 'read',
   'get-audit-log': 'read',
@@ -62,6 +63,9 @@ export const toolClasses: Record<string, ToolClass> = {
   'delete-automod-rule': 'destructive',
   'delete-event': 'destructive',
   'edit-event': 'destructive', // can cancel or complete an event, which is final
+  'create-emoji': 'destructive', // publishes a file from this computer
+  'edit-emoji': 'destructive',
+  'delete-emoji': 'destructive',
   'create-automod-rule': 'destructive', // can stop everyone posting, or time members out
   'edit-automod-rule': 'destructive', // can switch protection off or empty its lists
   'edit-role': 'destructive', // replaces the permission set
@@ -86,7 +90,7 @@ const idempotent = new Set([
   'edit-thread', 'edit-channel', 'set-channel-topic', 'set-slowmode', 'lock-channel', 'unlock-channel',
   'assign-role', 'remove-role', 'edit-role', 'set-channel-permissions', 'remove-channel-overwrite',
   'edit-automod-rule', 'edit-event', 'set-onboarding', 'set-welcome-screen', 'set-rules-screening',
-  'ban-member', 'unban-user', 'remove-timeout',
+  'ban-member', 'unban-user', 'remove-timeout', 'edit-emoji',
 ]);
 
 const allowed: Record<Access, readonly ToolClass[]> = {
